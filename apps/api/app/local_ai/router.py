@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.local_ai.client import OllamaModelLoadError, diagnose_local_runtime, get_device_diagnostics, get_model_recommendations, list_local_models, test_local_model
+from app.local_ai.downloads import cancel_model_download, get_model_download, preflight_model_download, start_model_download
 from app.local_ai.models import LocalAIProfile
 
 router = APIRouter(prefix="/local-ai", tags=["local AI"])
@@ -14,6 +15,14 @@ DbSession = Annotated[Session, Depends(get_db)]
 
 class ModelTestRequest(BaseModel):
     model: str = Field(min_length=1, max_length=200)
+
+
+class ModelDownloadRequest(BaseModel):
+    model: str = Field(min_length=1, max_length=200)
+
+
+class ModelDownloadStartRequest(ModelDownloadRequest):
+    confirm_download: bool
 
 
 class ModelProfileUpdate(BaseModel):
@@ -32,6 +41,44 @@ def _profile_payload(profile: LocalAIProfile | None) -> dict:
 def get_local_model_recommendations() -> dict:
     """Recommend local simulator/evaluator models and estimate available disk space."""
     return get_model_recommendations()
+
+
+@router.post("/downloads/preflight")
+def check_model_download(payload: ModelDownloadRequest) -> dict:
+    """Check approximate disk capacity without starting a download."""
+    try:
+        return preflight_model_download(payload.model)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+
+
+@router.post("/downloads")
+def begin_model_download(payload: ModelDownloadStartRequest) -> dict:
+    """Start one explicitly confirmed download from the curated model catalogue."""
+    try:
+        return start_model_download(payload.model, payload.confirm_download)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+
+
+@router.get("/downloads/{job_id}")
+def read_model_download(job_id: str) -> dict:
+    try:
+        return get_model_download(job_id)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Download job was not found or has expired.") from None
+
+
+@router.post("/downloads/{job_id}/cancel")
+def stop_model_download(job_id: str) -> dict:
+    try:
+        return cancel_model_download(job_id)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Download job was not found or has expired.") from None
 
 
 @router.get("/device")
