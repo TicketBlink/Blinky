@@ -74,6 +74,12 @@ def run() -> None:
     except BackupError as error:
         raise RuntimeError(f"A pending desktop restore could not be applied: {error}") from error
 
+    root = resource_root()
+    alembic_config_path = root / "alembic.ini"
+    migrations_path = root / "migrations"
+    if not alembic_config_path.is_file() or not migrations_path.is_dir():
+        raise RuntimeError("Bundled database migration resources are missing.")
+
     migration_config = Config(str(alembic_config_path))
     migration_config.set_main_option("script_location", str(migrations_path))
     try:
