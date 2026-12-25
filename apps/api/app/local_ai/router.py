@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.local_ai.client import list_local_models, test_local_model
+from app.local_ai.client import OllamaModelLoadError, diagnose_local_runtime, list_local_models, test_local_model
 from app.local_ai.models import LocalAIProfile
 
 router = APIRouter(prefix="/local-ai", tags=["local AI"])
@@ -28,6 +28,12 @@ def _profile_payload(profile: LocalAIProfile | None) -> dict:
     }
 
 
+@router.get("/diagnostics")
+def get_local_runtime_diagnostics() -> dict:
+    """Distinguish a missing Ollama command from a stopped or reachable server."""
+    return diagnose_local_runtime()
+
+
 @router.get("/models")
 def get_local_models() -> dict:
     """Report local Ollama availability and list installed models; never downloads one."""
@@ -41,8 +47,10 @@ def run_model_smoke_test(payload: ModelTestRequest) -> dict:
         return test_local_model(payload.model)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
+    except OllamaModelLoadError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
     except RuntimeError:
-        raise HTTPException(status_code=503, detail="The local model test could not be completed.") from None
+        raise HTTPException(status_code=503, detail="Ollama could not complete the model test. Check that the server is running and try again.") from None
 
 
 @router.get("/profile")

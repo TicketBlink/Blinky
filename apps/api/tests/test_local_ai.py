@@ -1,4 +1,5 @@
 import json
+import shutil
 
 from app.local_ai.client import evaluate_simulation, list_local_models, test_local_model as run_local_model_smoke_test, validate_ollama_base_url
 
@@ -167,3 +168,56 @@ def test_evaluator_rejects_transcript_without_target_reply() -> None:
         assert "no target chatbot replies" in str(exc)
     else:
         raise AssertionError("Expected evaluation to reject a transcript without target replies")
+
+
+
+def test_runtime_diagnostics_distinguish_installed_but_stopped(monkeypatch) -> None:
+    import app.local_ai.client as client
+
+    monkeypatch.setattr(shutil, "which", lambda _: "/usr/bin/ollama")
+    monkeypatch.setattr(client, "_request_json", lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("offline")))
+    monkeypatch.setattr(client, "list_local_models", lambda: {
+        "available": False, "models": [], "message": "offline"
+    })
+
+    result = client.diagnose_local_runtime()
+    assert result["status"] == "installed_stopped_or_unreachable"
+    assert result["executable_detected"] is True
+    assert result["server_reachable"] is False
+    assert result["version"] is None
+
+
+def test_runtime_diagnostics_report_running_version_and_model_count(monkeypatch) -> None:
+    import app.local_ai.client as client
+    import shutil
+
+    monkeypatch.setattr(shutil, "which", lambda _: None)
+    monkeypatch.setattr(client, "_request_json", lambda *args, **kwargs: {"version": "0.6.2"})
+    monkeypatch.setattr(client, "list_local_models", lambda: {
+        "available": True, "models": [{"name": "qwen3:8b"}], "message": "online"
+    })
+
+    result = client.diagnose_local_runtime()
+    assert result["status"] == "running"
+    assert result["version"] == "0.6.2"
+    assert result["model_count"] == 1
+
+
+
+def test_model_smoke_test_reports_model_load_failure(monkeypatch) -> None:
+    import app.local_ai.client as client
+
+    monkeypatch.setattr(client, "list_local_models", lambda: {
+        "available": True, "models": [{"name": "qwen3:8b"}]
+    })
+    monkeypatch.setattr(
+        client,
+        "_request_json",
+        lambda *args, **kwargs: (_ for _ in ()).throw(client.OllamaHTTPError(500)),
+    )
+    try:
+        client.test_local_model("qwen3:8b")
+    except client.OllamaModelLoadError as exc:
+        assert "enough available memory" in str(exc)
+    else:
+        raise AssertionError("Expected an actionable model-load error")

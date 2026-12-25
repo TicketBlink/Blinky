@@ -13,6 +13,16 @@ GENERATION_TIMEOUT_SECONDS = 30
 SMOKE_TEST_PROMPT = "Reply with exactly this text and nothing else: BLINKY_LOCAL_MODEL_OK"
 
 
+class OllamaHTTPError(RuntimeError):
+    def __init__(self, status_code: int):
+        self.status_code = status_code
+        super().__init__("Ollama returned an HTTP error.")
+
+
+class OllamaModelLoadError(RuntimeError):
+    """A selected model was present in inventory but could not be loaded."""
+
+
 class _NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -73,6 +83,42 @@ def _request_tags(base_url: str) -> dict:
     return payload
 
 
+def diagnose_local_runtime() -> dict:
+    """Return safe Ollama installation, server, version, and model diagnostics."""
+    import shutil
+
+    settings = get_settings()
+    executable = shutil.which("ollama")
+    try:
+        version_payload = _request_json(settings.ollama_base_url, "/api/version")
+        version = version_payload.get("version")
+        if not isinstance(version, str) or not version.strip() or len(version) > 80:
+            version = None
+    except (RuntimeError, ValueError):
+        version = None
+
+    inventory = list_local_models()
+    reachable = inventory["available"]
+    if reachable:
+        status = "running"
+        message = "Ollama is running and responding to Blinky."
+    elif executable:
+        status = "installed_stopped_or_unreachable"
+        message = "The Ollama command is detected, but its local server is not responding. Open Ollama or start its server, then refresh."
+    else:
+        status = "not_detected"
+        message = "Ollama is not reachable and its command was not found on the API process PATH. Install Ollama, open it, then refresh. If it is already installed, restart Blinky so it can inherit the updated PATH."
+    return {
+        "status": status,
+        "executable_detected": executable is not None,
+        "server_reachable": reachable,
+        "version": version,
+        "model_count": len(inventory["models"]),
+        "models": inventory["models"],
+        "message": message,
+    }
+
+
 def list_local_models() -> dict:
     settings = get_settings()
     try:
@@ -121,19 +167,24 @@ def test_local_model(model_name: str) -> dict:
         raise ValueError("The selected model is not installed in the configured Ollama runtime.")
 
     started = time.perf_counter()
-    payload = _request_json(
-        settings.ollama_base_url,
-        "/api/generate",
-        {
-            "model": model_name,
-            "prompt": SMOKE_TEST_PROMPT,
-            "stream": False,
-            "keep_alive": "0",
-            "options": {"temperature": 0, "num_predict": 24},
-        },
-        timeout=GENERATION_TIMEOUT_SECONDS,
-        limit=MAX_GENERATION_RESPONSE_BYTES,
-    )
+    try:
+        payload = _request_json(
+            settings.ollama_base_url,
+            "/api/generate",
+            {
+                "model": model_name,
+                "prompt": SMOKE_TEST_PROMPT,
+                "stream": False,
+                "keep_alive": "0",
+                "options": {"temperature": 0, "num_predict": 24},
+            },
+            timeout=GENERATION_TIMEOUT_SECONDS,
+            limit=MAX_GENERATION_RESPONSE_BYTES,
+        )
+    except OllamaHTTPError:
+        raise OllamaModelLoadError(
+            "Ollama could not load this model. Confirm the model is installed and your computer has enough available memory."
+        ) from None
     output = payload.get("response")
     if not isinstance(output, str):
         raise RuntimeError("Ollama did not return generated text.")
