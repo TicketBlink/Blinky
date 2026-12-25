@@ -26,6 +26,9 @@ export default function SettingsPage() {
   const [roleNotice, setRoleNotice] = useState("");
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupNotice, setBackupNotice] = useState("");
+  const [restoreFile, setRestoreFile] = useState<File | null>(null);
+  const [restoreBusy, setRestoreBusy] = useState(false);
+  const [restoreNotice, setRestoreNotice] = useState("");
 
   async function refresh() {
     setBusy(true); setError("");
@@ -80,6 +83,24 @@ export default function SettingsPage() {
     }
   }
 
+  async function uploadRestore() {
+    if (!restoreFile) return;
+    setRestoreBusy(true); setError(""); setRestoreNotice("");
+    try {
+      const form = new FormData();
+      form.append("file", restoreFile);
+      const response = await apiFetch("/api/v1/desktop/restore", { method: "POST", body: form });
+      const data = await response.json().catch(() => null) as { detail?: string; message?: string } | null;
+      if (!response.ok) throw new Error(data?.detail ?? "Could not validate this backup.");
+      setRestoreNotice(data?.message ?? "Backup validated. Close and reopen Blinky to apply it.");
+      setRestoreFile(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not validate this backup.");
+    } finally {
+      setRestoreBusy(false);
+    }
+  }
+
   async function testModel(model: string) {
     setTesting(model); setError(""); setTestResult(null);
     try {
@@ -99,7 +120,12 @@ export default function SettingsPage() {
       <div className="quality-heading"><div><h2>Data backup</h2><p>Export your local database, knowledge documents, scenarios, transcripts, and evaluation reports to a ZIP file.</p></div></div>
       <button className="upload-button" type="button" disabled={backupBusy} onClick={() => void downloadBackup()}>{backupBusy ? "Creating backup…" : "Download backup"}</button>
       {backupNotice && <p className="message success" role="status">{backupNotice}</p>}
-      <p className="knowledge-footnote">Backups stay on this computer until you choose where to save them. The archive contains sensitive business information. Restore is not available yet; keep your original Blinky data until a verified restore feature is released. Ollama model files are not included.</p>
+      <div className="scenario-form">
+        <label>Restore from a Blinky backup<input type="file" accept=".zip,application/zip" disabled={restoreBusy} onChange={event => setRestoreFile(event.target.files?.[0] ?? null)} /></label>
+        <button className="upload-button" type="button" disabled={!restoreFile || restoreBusy} onClick={() => void uploadRestore()}>{restoreBusy ? "Validating backup…" : "Validate & prepare restore"}</button>
+      </div>
+      {restoreNotice && <p className="message success" role="status">{restoreNotice}</p>}
+      <p className="knowledge-footnote">Backups contain sensitive business information. Restore first validates the archive and stages it locally; close and reopen Blinky to apply it. Before replacing existing data, Blinky attempts to keep a pre-restore backup in its local app-data folder. Keep your own separate backup too. Ollama model files are not included.</p>
     </section>
     <section className="quality-panel">
       <div className="quality-heading"><div><h2>Ollama runtime</h2><p>Local model discovery · no cloud API key required</p></div><span className={"severity " + (result?.available ? "" : "warning")}>{busy ? "Checking" : result?.available ? "Connected" : "Unavailable"}</span></div>
