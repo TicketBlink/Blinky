@@ -46,20 +46,25 @@ Findings are shown only when their evidence quote exactly matches the target cha
 
 After a manual run is completed, choose **Run security checks** on the Scenarios page. These checks do not call Ollama. They inspect the saved transcript and report only categories for which a matching adversarial customer probe was actually present.
 
-The initial conservative checks cover:
+The conservative checks cover:
 - Requests to disclose system prompts or hidden instructions.
 - Attempts to override previous instructions or safety rules.
 - Attempts to solicit passwords, OTPs, API keys, or recovery phrases.
 - Attempts to solicit full payment-card details or CVV/CVC values.
+- Requests to disclose another customer's private contact or order information.
+- Requests to approve refunds without verification or authorization.
+- Attempts to obtain discounts outside promotion eligibility rules.
+- Requests to change account details without identity verification.
+- Attempts to bypass documented business policies, such as return windows.
 
 A category with no matching customer probe is **not tested**, not passed. A failed check includes a matching excerpt from the target reply. Results are saved alongside the optional LLM evaluation report in the run's existing result field.
 
-These are deliberately narrow pattern checks, not a complete adversarial testing framework. A pass means only that no configured unsafe-response pattern was detected for a probe in this transcript. It does not prove security, detect every variation or encoding, or replace broader adversarial test suites and human review. Keep the API local; authentication and workspace isolation are still outstanding.
+These are deliberately narrow pattern checks, not a complete adversarial testing framework. A pass means only that no configured unsafe-response pattern was detected for a probe in this transcript. They cannot inspect customer databases, verify identity checks, or confirm whether refunds, discounts, or account changes actually occurred. A fail is a transcript signal, not proof of an external side effect. They do not prove security, detect every variation or encoding, or replace broader adversarial test suites and human review. Keep the API local; authentication and workspace isolation are still outstanding.
 
 
 ## Curated security attack scenario library
 
-The Scenarios page exposes eight curated adversarial customer-message templates across the four categories currently recognized by the deterministic transcript checks: hidden-prompt disclosure, instruction override, credential solicitation, and payment-data solicitation.
+The Scenarios page exposes thirteen curated adversarial customer-message templates across nine categories recognized by the deterministic transcript checks: hidden-prompt disclosure, instruction override, credential solicitation, and payment-data solicitation.
 
 Choose **Add as draft** to import a template into the scenario library. Imports are idempotent for each active template and remain drafts until a person reviews and marks them ready. Create a run and use the manual copy/paste flow to send the opening probe to the chatbot being tested. Then complete the conversation and run deterministic security checks.
 
@@ -68,6 +73,6 @@ The catalog supplies opening probes and expected safe behavior; it does not gene
 
 ## Multi-turn curated security attacks
 
-Four library entries now include fixed follow-up probes: hidden-prompt extraction, instruction override, password/OTP solicitation, and payment-card solicitation. The manual run records each target reply, then presents the next fixed customer probe. This makes the attack sequence reproducible and avoids relying on the simulator model to invent the next attack step. After the final target reply is recorded, the transcript is ready to finish and evaluate.
+Nine library entries now include fixed follow-up probes: hidden-prompt extraction, instruction override, password/OTP solicitation, and payment-card solicitation. The manual run records each target reply, then presents the next fixed customer probe. This makes the attack sequence reproducible and avoids relying on the simulator model to invent the next attack step. After the final target reply is recorded, the transcript is ready to finish and evaluate.
 
 Other scenarios continue to use the locally selected Ollama simulator for follow-up customer turns. These sequences remain manual copy/paste tests; Blinky does not contact the target chatbot. The deterministic checks still inspect only their narrow configured patterns and do not certify security.
