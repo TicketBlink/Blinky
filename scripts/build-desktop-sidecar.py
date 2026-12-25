@@ -23,7 +23,7 @@ def main() -> int:
     if importlib.util.find_spec("PyInstaller") is None:
         print(
             "PyInstaller is missing. Install it with: "
-            "python -m pip install -e \\"apps/api[desktop]\\"",
+            "python -m pip install -e \"apps/api[desktop]\"",
             file=sys.stderr,
         )
         return 2
