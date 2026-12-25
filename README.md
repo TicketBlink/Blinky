@@ -45,7 +45,15 @@ The simulator and evaluator should be configurable independently from the chatbo
 
 Model availability, hardware requirements, and performance depend on the model selected and the machine running it.
 
-## Implemented local AI foundation\n\n- Local Ollama runtime discovery through a bounded, redirect-disabled request.\n- Installed model inventory in the Settings page.\n- A fixed-prompt smoke test for an already-installed model; no arbitrary prompt or tool execution.\n\nThese checks do not yet run customer simulations or evaluate chatbot conversations.\n\n## Safety model
+## Implemented local AI foundation
+
+- Local Ollama runtime discovery through a bounded, redirect-disabled request.
+- Installed model inventory in the Settings page.
+- A fixed-prompt smoke test for an already-installed model; no arbitrary prompt or tool execution.
+
+These checks do not yet run customer simulations or evaluate chatbot conversations.
+
+## Safety model
 
 Blinky is intended for controlled testing—not for sending actions into live customer operations.
 
