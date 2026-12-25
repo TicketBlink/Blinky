@@ -47,7 +47,25 @@ export default function KnowledgeLibrary() {
     } finally { setUploading(false); }
   }
 
-  return <main className="knowledge-page">
+  return <div className="app-shell">
+    <aside className="sidebar">
+      <a className="brand" href="/"><span className="brand-mark">b</span><span>Blinky</span></a>
+      <div className="workspace-label">WORKSPACE</div>
+      <div className="workspace-switch"><span className="workspace-avatar">T</span><span><strong>My workspace</strong><small>Local environment</small></span></div>
+      <nav aria-label="Main navigation">
+        <a className="nav-link" href="/"><span className="nav-dot">◈</span>Overview</a>
+        <a className="nav-link active" href="/knowledge" aria-current="page"><span className="nav-dot">▤</span>Knowledge library</a>
+        <a className="nav-link" href="#"><span className="nav-dot">·</span>Simulation lab<span className="soon">Soon</span></a>
+        <a className="nav-link" href="#"><span className="nav-dot">·</span>Test scenarios<span className="soon">Soon</span></a>
+        <a className="nav-link" href="#"><span className="nav-dot">·</span>Reports &amp; insights<span className="soon">Soon</span></a>
+        <a className="nav-link" href="#"><span className="nav-dot">·</span>Integrations<span className="soon">Soon</span></a>
+        <a className="nav-link" href="#"><span className="nav-dot">·</span>Settings<span className="soon">Soon</span></a>
+      </nav>
+      <div className="sidebar-bottom"><span className="status-dot" /> Local-first mode <small>v0.1.0 · Foundation</small></div>
+    </aside>
+    <section className="main-panel">
+      <header className="topbar"><div className="breadcrumb">Workspace <span>/</span> Knowledge library</div><div className="topbar-right"><span className="connection"><i /> Local environment</span><div className="avatar">TB</div></div></header>
+      <main className="knowledge-page">
     <div className="knowledge-breadcrumb"><a href="/">Workspace</a><span>/</span> Knowledge library</div>
     <div className="knowledge-heading">
       <div><div className="eyebrow">YOUR BRAND'S SOURCE OF TRUTH</div><h1>Knowledge library</h1><p>Collect the documents your support AI should know and follow.</p></div>
@@ -61,5 +79,7 @@ export default function KnowledgeLibrary() {
       {loading ? <div className="empty-state">Loading your knowledge library…</div> : documents.length === 0 ? <div className="empty-state"><div className="empty-icon">▤</div><h3>Your library is ready for its first document</h3><p>Start with a returns policy, FAQ or product guide. You can add more sources at any time.</p></div> : documents.map((document) => <article className="document-row" key={document.id}><div className="file-icon">{document.file_extension.replace(".", "").toUpperCase()}</div><div className="document-info"><strong>{document.original_filename}</strong><span>{formatBytes(document.size_bytes)} · Added {new Date(document.created_at).toLocaleString()}</span></div><span className="document-status">{document.status === "uploaded" ? "Uploaded" : document.status}</span></article>)}
     </section>
     <p className="knowledge-footnote">Files are stored locally. Blinky has not extracted or interpreted their contents yet.</p>
-  </main>;
+      </main>
+    </section>
+  </div>;
 }
