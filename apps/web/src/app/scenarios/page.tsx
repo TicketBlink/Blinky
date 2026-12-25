@@ -3,7 +3,8 @@
 import { FormEvent, useEffect, useState } from "react";
 
 type Scenario = { id: string; title: string; customer_goal: string; opening_message: string; expected_behavior: string; source_document_id: string | null; source_chunk_id: string | null; origin: string; status: "draft" | "ready" | "archived"; created_at: string; updated_at: string };
-type Run = { id: string; scenario_id: string; status: string; execution_mode: string; transcript_json: string; result_json: string | null; created_at: string };\ntype Turn = { role: "customer" | "target"; content: string };
+type Run = { id: string; scenario_id: string; status: string; execution_mode: string; transcript_json: string; result_json: string | null; created_at: string };
+type Turn = { role: "customer" | "target"; content: string };
 const API = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000";
 
 export default function ScenariosPage() {
