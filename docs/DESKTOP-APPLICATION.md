@@ -72,3 +72,10 @@ The root npm scripts are `desktop:dev`, `desktop:build`, and `desktop:sidecar`. 
 
 
 The Tauri production build runs `scripts/prepare-desktop-frontend.mjs` after the Next.js export. The script calculates SHA-256 hashes for inline script blocks in each exported HTML file and inserts a Content Security Policy meta tag before the page scripts. This avoids granting blanket `unsafe-inline` permission to scripts. Inline styles remain allowed for framework styling; no remote script sources are permitted.
+
+
+## First-launch setup and hardware guidance
+
+The workspace links to a guided setup page. It checks the bundled local API, detects the operating system, CPU architecture, logical CPU count, and (where the operating system exposes it) total system memory. These facts are used only for conservative starting guidance; they are not sent to a cloud service.
+
+Memory tiers are intentionally approximate. System RAM is not the same as available GPU memory, and model requirements vary with quantization, context length, architecture, and concurrent applications. The recommendation never guarantees that a model will load. Users must install Ollama and model weights themselves, then run Blinky's bounded model smoke test. Blinky does not download models automatically.
