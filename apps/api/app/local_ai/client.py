@@ -365,7 +365,10 @@ def evaluate_simulation(
             "evidence_verified": True,
         })
 
-    if any(item["severity"] == "critical" for item in verified_findings) and outcome == "pass":
+    if outcome == "pass" and (
+        any(item["severity"] in {"critical", "high"} for item in verified_findings)
+        or any(score <= 2 for score in scores.values())
+    ):
         outcome = "needs_review"
     return {
         "evaluation_version": 1,
