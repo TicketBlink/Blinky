@@ -103,7 +103,11 @@ def validate_backup_archive(archive_path: Path, extraction_directory: Path) -> N
     """Validate a backup completely and extract it into a new private staging directory."""
     if archive_path.is_symlink() or not archive_path.is_file():
         raise BackupError("The selected backup file is missing or unsafe.")
+    if extraction_directory.is_symlink():
+        raise BackupError("The restore staging directory must not be a symbolic link.")
     extraction_directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if not extraction_directory.is_dir():
+        raise BackupError("The restore staging path is not a directory.")
     if any(extraction_directory.iterdir()):
         raise BackupError("The restore staging directory must be empty.")
 
