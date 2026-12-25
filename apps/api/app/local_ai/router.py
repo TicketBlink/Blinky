@@ -1,13 +1,31 @@
-from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from typing import Annotated
 
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from app.db.session import get_db
 from app.local_ai.client import list_local_models, test_local_model
+from app.local_ai.models import LocalAIProfile
 
 router = APIRouter(prefix="/local-ai", tags=["local AI"])
+DbSession = Annotated[Session, Depends(get_db)]
 
 
 class ModelTestRequest(BaseModel):
     model: str = Field(min_length=1, max_length=200)
+
+
+class ModelProfileUpdate(BaseModel):
+    simulator_model: str = Field(min_length=1, max_length=200)
+    evaluator_model: str = Field(min_length=1, max_length=200)
+
+
+def _profile_payload(profile: LocalAIProfile | None) -> dict:
+    return {
+        "simulator_model": profile.simulator_model if profile else None,
+        "evaluator_model": profile.evaluator_model if profile else None,
+    }
 
 
 @router.get("/models")
@@ -25,3 +43,31 @@ def run_model_smoke_test(payload: ModelTestRequest) -> dict:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     except RuntimeError:
         raise HTTPException(status_code=503, detail="The local model test could not be completed.") from None
+
+
+@router.get("/profile")
+def get_local_ai_profile(db: DbSession) -> dict:
+    """Return the locally selected simulator and evaluator models."""
+    return _profile_payload(db.get(LocalAIProfile, 1))
+
+
+@router.put("/profile")
+def update_local_ai_profile(payload: ModelProfileUpdate, db: DbSession) -> dict:
+    """Persist role selections only when both models are installed locally."""
+    inventory = list_local_models()
+    if not inventory["available"]:
+        raise HTTPException(status_code=503, detail="The local Ollama runtime is unavailable.")
+    installed = {item["name"] for item in inventory["models"]}
+    missing = [name for name in (payload.simulator_model, payload.evaluator_model) if name not in installed]
+    if missing:
+        raise HTTPException(status_code=422, detail="Both selected models must be installed in the configured Ollama runtime.")
+
+    profile = db.get(LocalAIProfile, 1)
+    if profile is None:
+        profile = LocalAIProfile(id=1)
+        db.add(profile)
+    profile.simulator_model = payload.simulator_model
+    profile.evaluator_model = payload.evaluator_model
+    db.commit()
+    db.refresh(profile)
+    return _profile_payload(profile)
