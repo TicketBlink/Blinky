@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.local_ai.client import OllamaModelLoadError, diagnose_local_runtime, list_local_models, test_local_model
+from app.local_ai.client import OllamaModelLoadError, diagnose_local_runtime, get_device_diagnostics, list_local_models, test_local_model
 from app.local_ai.models import LocalAIProfile
 
 router = APIRouter(prefix="/local-ai", tags=["local AI"])
@@ -26,6 +26,12 @@ def _profile_payload(profile: LocalAIProfile | None) -> dict:
         "simulator_model": profile.simulator_model if profile else None,
         "evaluator_model": profile.evaluator_model if profile else None,
     }
+
+
+@router.get("/device")
+def get_device_info() -> dict:
+    """Report coarse hardware facts for conservative local model guidance."""
+    return get_device_diagnostics()
 
 
 @router.get("/diagnostics")

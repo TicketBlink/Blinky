@@ -221,3 +221,34 @@ def test_model_smoke_test_reports_model_load_failure(monkeypatch) -> None:
         assert "enough available memory" in str(exc)
     else:
         raise AssertionError("Expected an actionable model-load error")
+
+
+def test_device_diagnostics_provides_cautious_model_guidance(monkeypatch) -> None:
+    import os
+    import platform
+    import sys
+    import app.local_ai.client as client
+
+    monkeypatch.setattr(platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(platform, "machine", lambda: "arm64")
+    monkeypatch.setattr(os, "cpu_count", lambda: 10)
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(os, "sysconf", lambda key: 8 * (1024 ** 3) if key == "SC_PHYS_PAGES" else 1)
+    result = client.get_device_diagnostics()
+    assert result["operating_system"] == "Darwin"
+    assert result["architecture"] == "arm64"
+    assert result["system_memory_gb"] == 8.0
+    assert result["memory_tier"] == "entry"
+    assert "cannot guarantee" in result["limitations"]
+
+
+def test_device_diagnostics_handles_unavailable_memory(monkeypatch) -> None:
+    import os
+    import sys
+    import app.local_ai.client as client
+
+    monkeypatch.setattr(sys, "platform", "unknown")
+    monkeypatch.setattr(os, "sysconf", lambda _: (_ for _ in ()).throw(ValueError("unavailable")))
+    result = client.get_device_diagnostics()
+    assert result["system_memory_gb"] is None
+    assert result["memory_tier"] == "unknown"
