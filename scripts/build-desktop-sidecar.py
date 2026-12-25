@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import subprocess
 import sys
@@ -17,6 +18,14 @@ WORK_DIR = API_DIR / "build"
 def main() -> int:
     if sys.version_info < (3, 11):
         print("Blinky desktop packaging requires Python 3.11 or newer.", file=sys.stderr)
+        return 2
+
+    if importlib.util.find_spec("PyInstaller") is None:
+        print(
+            "PyInstaller is missing. Install it with: "
+            "python -m pip install -e \\"apps/api[desktop]\\"",
+            file=sys.stderr,
+        )
         return 2
 
     command = [
