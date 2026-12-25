@@ -7,7 +7,7 @@ type DocumentItem = {
   size_bytes: number; status: string; processing_status: "pending" | "processed" | "failed";
   extracted_characters: number; created_at: string;
 };
-type DocumentDetail = DocumentItem & { extracted_text: string | null; extraction_error: string | null };
+type DocumentDetail = DocumentItem & { extracted_text: string | null; extraction_error: string | null };\ntype KnowledgeChunk = { id: string; document_id: string; chunk_index: number; start_char: number; end_char: number; content: string; content_hash: string; created_at: string };
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000";
 const ACCEPTED = ".pdf,.docx,.txt,.md,.csv";
 
@@ -19,7 +19,7 @@ function formatBytes(bytes: number): string {
 
 export default function KnowledgeLibrary() {
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
-  const [selected, setSelected] = useState<DocumentDetail | null>(null);
+  const [selected, setSelected] = useState<DocumentDetail | null>(null);\n  const [selectedChunks, setSelectedChunks] = useState<{ filename: string; chunks: KnowledgeChunk[] } | null>(null);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
@@ -50,7 +50,7 @@ export default function KnowledgeLibrary() {
     }
   }
 
-  async function upload(event: ChangeEvent<HTMLInputElement>) {
+  async function showChunks(document: DocumentItem) {\n    setError("");\n    try {\n      const response = await fetch(`${API_BASE}/api/v1/knowledge/documents/${document.id}/chunks`, { cache: "no-store" });\n      if (!response.ok) throw new Error("Could not load prepared knowledge chunks.");\n      setSelectedChunks({ filename: document.original_filename, chunks: await response.json() as KnowledgeChunk[] });\n    } catch (reason) {\n      setError(reason instanceof Error ? reason.message : "Could not load knowledge chunks.");\n    }\n  }\n\n  async function upload(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
@@ -106,11 +106,11 @@ export default function KnowledgeLibrary() {
             <div className="file-icon">{document.file_extension.replace(".", "").toUpperCase()}</div>
             <div className="document-info"><strong>{document.original_filename}</strong><span>{formatBytes(document.size_bytes)} · Added {new Date(document.created_at).toLocaleString()}</span></div>
             <span className="document-status">{document.processing_status === "processed" ? `Processed · ${document.extracted_characters.toLocaleString()} chars` : document.processing_status === "failed" ? "Extraction failed" : "Pending"}</span>
-            <button type="button" onClick={() => void showDocument(document.id)}>View text</button>
+            <button type="button" onClick={() => void showDocument(document.id)}>View text</button>\n            <button type="button" onClick={() => void showChunks(document)}>View chunks</button>
           </article>)}
         </section>
-        {selected && <section className="upload-guidance" aria-label="Extracted document text"><div><h2>{selected.original_filename}</h2>{selected.processing_status === "processed" ? <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 360, overflow: "auto" }}>{selected.extracted_text}</pre> : <p>{selected.extraction_error ?? "No extracted text is available."}</p>}</div><button type="button" onClick={() => setSelected(null)}>Close</button></section>}
-        <p className="knowledge-footnote">Extraction is local and text-only. OCR, AI interpretation, embeddings and third-party processing are not included yet.</p>
+        {selectedChunks && <section className="chunks-panel" aria-label="Prepared knowledge chunks"><div className="chunks-heading"><div><h2>{selectedChunks.filename}</h2><p>{selectedChunks.chunks.length} source-linked chunks · local text only</p></div><button type="button" onClick={() => setSelectedChunks(null)}>Close</button></div>{selectedChunks.chunks.length === 0 ? <p className="knowledge-footnote">No chunks are available because this document has no successfully extracted text.</p> : selectedChunks.chunks.map((chunk) => <article className="chunk-card" key={chunk.id}><div className="chunk-meta">CHUNK {chunk.chunk_index + 1} · CHARACTERS {chunk.start_char.toLocaleString()}–{chunk.end_char.toLocaleString()}</div><pre>{chunk.content}</pre></article>)}</section>}\n        {selected && <section className="upload-guidance" aria-label="Extracted document text"><div><h2>{selected.original_filename}</h2>{selected.processing_status === "processed" ? <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 360, overflow: "auto" }}>{selected.extracted_text}</pre> : <p>{selected.extraction_error ?? "No extracted text is available."}</p>}</div><button type="button" onClick={() => setSelected(null)}>Close</button></section>}
+        <p className="knowledge-footnote">Text is split into overlapping, source-linked chunks for future retrieval. Embeddings, semantic search and AI interpretation are not included yet.</p>
       </main>
     </section>
   </div>;

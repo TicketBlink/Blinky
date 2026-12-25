@@ -63,3 +63,8 @@ cd ../.. && npm run lint:web
 ## Current knowledge-library scope
 
 The library accepts PDF, DOCX, TXT, Markdown and CSV files, stores them locally, and extracts bounded plain text locally. PDF extraction is text-based only; scanned images require OCR, which is not included. Extraction is capped at 200 PDF pages, 20,000 CSV rows, 200 CSV columns, and 1,000,000 extracted characters per document. AI interpretation, embeddings, antivirus scanning, authentication, and multi-user workspace authorization are not implemented. Keep the app on your own machine and do not upload sensitive customer information yet.
+
+
+## Knowledge chunk preparation
+
+After successful extraction, Blinky deterministically splits each document into overlapping text chunks (up to 1,200 characters with a 150-character overlap). Each chunk stores its document ID, stable position within that document, source character offsets, and SHA-256 content hash. Use `GET /api/v1/knowledge/documents/{document_id}/chunks` to inspect the prepared chunks. Failed extractions do not create chunks. This stage does not create embeddings or perform semantic search.
