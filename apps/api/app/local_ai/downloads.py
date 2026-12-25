@@ -21,6 +21,7 @@ from app.local_ai.client import (
 )
 
 MAX_PROGRESS_LINE_BYTES = 64_000
+MAX_DOWNLOAD_LAYERS = 256
 DOWNLOAD_SOCKET_TIMEOUT_SECONDS = 20
 TERMINAL_JOB_RETENTION_SECONDS = 30 * 60
 
@@ -93,8 +94,8 @@ def _update_job(job_id: str, **changes) -> None:
 
 def _run_pull(job_id: str, model_name: str, cancel_event: threading.Event) -> None:
     global _active_job_id
-    settings = get_settings()
     try:
+        settings = get_settings()
         url = validate_ollama_base_url(settings.ollama_base_url) + "/api/pull"
         request = Request(
             url,
@@ -132,6 +133,8 @@ def _run_pull(job_id: str, model_name: str, cancel_event: threading.Event) -> No
                 total = record.get("total")
                 completed = record.get("completed")
                 if isinstance(digest, str) and len(digest) <= 160:
+                    if digest not in layer_progress and len(layer_progress) >= MAX_DOWNLOAD_LAYERS:
+                        raise RuntimeError("Ollama returned too many download layers.")
                     prior = layer_progress.get(digest, {"total": 0, "completed": 0})
                     safe_total = total if isinstance(total, int) and not isinstance(total, bool) and total >= 0 else prior["total"]
                     safe_completed = completed if isinstance(completed, int) and not isinstance(completed, bool) and completed >= 0 else prior["completed"]
