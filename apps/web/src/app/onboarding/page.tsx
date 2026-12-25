@@ -58,7 +58,7 @@ export default function OnboardingPage() {
     try {
       const response = await apiFetch("/api/v1/local-ai/downloads", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ model: preflight.model, confirm_download: true }),
+        body: JSON.stringify({ model: preflight.model, confirm_download: true, acknowledge_disk_warning: preflight.disk_status !== "likely_enough" }),
       });
       const result = await response.json() as ModelDownloadJob & { detail?: string };
       if (!response.ok) throw new Error(result.detail ?? "Could not start the model download.");
