@@ -47,8 +47,10 @@ def run_model_smoke_test(payload: ModelTestRequest) -> dict:
         return test_local_model(payload.model)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
+    except OllamaModelLoadError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
     except RuntimeError:
-        raise HTTPException(status_code=503, detail="The local model test could not be completed.") from None
+        raise HTTPException(status_code=503, detail="Ollama could not complete the model test. Check that the server is running and try again.") from None
 
 
 @router.get("/profile")
