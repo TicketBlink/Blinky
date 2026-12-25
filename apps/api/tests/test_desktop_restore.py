@@ -180,3 +180,38 @@ def test_restore_can_remain_pending_until_startup_migrations_finish(tmp_path: Pa
     assert safety_backup_created is True
     assert pending.is_file()
     assert (uploads / incoming_name).is_file()
+
+
+def test_restore_rolls_back_original_files_when_atomic_swap_fails(
+    monkeypatch, tmp_path: Path
+) -> None:
+    import app.desktop_backup as backup_module
+
+    database = tmp_path / "blinky.sqlite3"
+    uploads = tmp_path / "uploads"
+    uploads.mkdir()
+    current_name = "1" * 32 + ".txt"
+    (uploads / current_name).write_bytes(b"keep this data")
+    _database(database, current_name)
+    original_database = database.read_bytes()
+
+    incoming_name = "2" * 32 + ".pdf"
+    incoming = _make_backup(tmp_path / "incoming-rollback", incoming_name, b"%PDF-1.7\nnew")
+    pending = tmp_path / "pending_restore.zip"
+    pending.write_bytes(incoming.read_bytes())
+
+    real_replace = backup_module.os.replace
+
+    def fail_when_installing_uploads(source, destination):
+        if Path(source).name == "knowledge" and Path(destination) == uploads:
+            raise OSError("simulated directory replacement failure")
+        return real_replace(source, destination)
+
+    monkeypatch.setattr(backup_module.os, "replace", fail_when_installing_uploads)
+
+    with pytest.raises(BackupError, match="original data was restored"):
+        apply_pending_restore(database, uploads, pending)
+
+    assert database.read_bytes() == original_database
+    assert (uploads / current_name).read_bytes() == b"keep this data"
+    assert pending.is_file()
