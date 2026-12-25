@@ -6,7 +6,8 @@ type RuntimeInfo = { status: string; executable_detected: boolean; server_reacha
 type ModelRecommendations = { memory_tier: string; simulator_model: string; evaluator_model: string; models: { name: string; parameters: string; size_min_gb: number; size_max_gb: number; description: string; download_command: string; library_url: string }[]; estimated_combined_download_gb: number; recommended_free_space_gb: number; home_volume_free_gb: number | null; disk_status: string; disk_message: string; disk_check_limitation: string; recommendation_note: string; safety_note: string };
 export default function OnboardingPage() {
   const [device, setDevice] = useState<DeviceInfo | null>(null);
-  const [runtime, setRuntime] = useState<RuntimeInfo | null>(null);\n  const [recommendations, setRecommendations] = useState<ModelRecommendations | null>(null);
+  const [runtime, setRuntime] = useState<RuntimeInfo | null>(null);
+  const [recommendations, setRecommendations] = useState<ModelRecommendations | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   async function checkSetup() {
@@ -14,11 +15,13 @@ export default function OnboardingPage() {
     try {
       const [deviceResponse, runtimeResponse, recommendationsResponse] = await Promise.all([
         apiFetch("/api/v1/local-ai/device", { cache: "no-store" }),
-        apiFetch("/api/v1/local-ai/diagnostics", { cache: "no-store" }),\n        apiFetch("/api/v1/local-ai/recommendations", { cache: "no-store" }),
+        apiFetch("/api/v1/local-ai/diagnostics", { cache: "no-store" }),
+        apiFetch("/api/v1/local-ai/recommendations", { cache: "no-store" }),
       ]);
       if (!deviceResponse.ok || !runtimeResponse.ok || !recommendationsResponse.ok) throw new Error("Blinky could not read local setup information. Restart the app and try again.");
       setDevice(await deviceResponse.json() as DeviceInfo);
-      setRuntime(await runtimeResponse.json() as RuntimeInfo);\n      setRecommendations(await recommendationsResponse.json() as ModelRecommendations);
+      setRuntime(await runtimeResponse.json() as RuntimeInfo);
+      setRecommendations(await recommendationsResponse.json() as ModelRecommendations);
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not check this device."); }
     finally { setLoading(false); }
   }
