@@ -13,6 +13,7 @@
     "desktop:dev": "cd apps/desktop && tauri dev",
     "desktop:build": "cd apps/desktop && tauri build",
     "desktop:sidecar": "python scripts/build-desktop-sidecar.py",
+    "desktop:verify-frontend": "python scripts/verify_desktop_frontend.py",
     "desktop:doctor": "python scripts/desktop-preflight.py"
   },
   "engines": {
