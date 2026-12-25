@@ -39,13 +39,13 @@ These capabilities are a product direction, not a claim that they are all availa
 
 ## Local AI
 
-The initial local AI integration is planned around [Ollama](https://ollama.com/). This will allow users to run compatible models on their own computer or server without requiring a third-party model API.
+The initial local AI integration uses [Ollama](https://ollama.com/). The Settings page can discover installed local models and run a bounded connectivity smoke test against a selected model. No third-party model API key is required for these checks.
 
 The simulator and evaluator should be configurable independently from the chatbot being tested. This separation is important: Blinky must assess the target assistant independently rather than relying on the target assistant to grade itself.
 
 Model availability, hardware requirements, and performance depend on the model selected and the machine running it.
 
-## Safety model
+## Implemented local AI foundation\n\n- Local Ollama runtime discovery through a bounded, redirect-disabled request.\n- Installed model inventory in the Settings page.\n- A fixed-prompt smoke test for an already-installed model; no arbitrary prompt or tool execution.\n\nThese checks do not yet run customer simulations or evaluate chatbot conversations.\n\n## Safety model
 
 Blinky is intended for controlled testing—not for sending actions into live customer operations.
 
