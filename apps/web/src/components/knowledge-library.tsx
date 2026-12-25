@@ -127,8 +127,8 @@ export default function KnowledgeLibrary() {
       <nav aria-label="Main navigation">
         <a className="nav-link" href="/"><span className="nav-dot">◈</span>Overview</a>
         <a className="nav-link active" href="/knowledge" aria-current="page"><span className="nav-dot">▤</span>Knowledge library</a>
+        <a className="nav-link" href="/scenarios"><span className="nav-dot">◉</span>Test scenarios</a>
         <a className="nav-link" href="#"><span className="nav-dot">·</span>Simulation lab<span className="soon">Soon</span></a>
-        <a className="nav-link" href="#"><span className="nav-dot">·</span>Test scenarios<span className="soon">Soon</span></a>
         <a className="nav-link" href="#"><span className="nav-dot">·</span>Reports &amp; insights<span className="soon">Soon</span></a>
         <a className="nav-link" href="#"><span className="nav-dot">·</span>Integrations<span className="soon">Soon</span></a>
         <a className="nav-link" href="#"><span className="nav-dot">·</span>Settings<span className="soon">Soon</span></a>
