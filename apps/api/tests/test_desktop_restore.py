@@ -1,0 +1,111 @@
+import json
+import sqlite3
+import zipfile
+from pathlib import Path
+
+import pytest
+
+from app.desktop_backup import (
+    BackupError,
+    apply_pending_restore,
+    create_backup_archive,
+    validate_backup_archive,
+)
+
+
+def _database(path: Path, storage_filename: str) -> None:
+    with sqlite3.connect(path) as connection:
+        connection.execute("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)")
+        connection.execute("INSERT INTO alembic_version (version_num) VALUES ('0005_local_ai_profiles')")
+        connection.execute(
+            "CREATE TABLE knowledge_documents (storage_filename TEXT NOT NULL)"
+        )
+        connection.execute(
+            "INSERT INTO knowledge_documents (storage_filename) VALUES (?)",
+            (storage_filename,),
+        )
+
+
+def _make_backup(root: Path, document_name: str, document_bytes: bytes) -> Path:
+    database = root / "source.sqlite3"
+    uploads = root / "source-uploads"
+    uploads.mkdir()
+    (uploads / document_name).write_bytes(document_bytes)
+    _database(database, document_name)
+    archive = root / "source-backup.zip"
+    create_backup_archive(database, uploads, archive)
+    return archive
+
+
+def test_restore_validation_extracts_database_and_knowledge_files(tmp_path: Path) -> None:
+    name = "a" * 32 + ".pdf"
+    backup = _make_backup(tmp_path, name, b"%PDF-1.7\nrestore")
+    staging = tmp_path / "staging"
+
+    validate_backup_archive(backup, staging)
+
+    assert (staging / "knowledge" / name).read_bytes() == b"%PDF-1.7\nrestore"
+    with sqlite3.connect(staging / "database.sqlite3") as database:
+        assert database.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+
+
+def test_restore_rejects_modified_file_even_when_zip_is_valid(tmp_path: Path) -> None:
+    name = "b" * 32 + ".txt"
+    backup = _make_backup(tmp_path, name, b"original")
+    tampered = tmp_path / "tampered.zip"
+    with zipfile.ZipFile(backup) as source, zipfile.ZipFile(tampered, "w") as target:
+        for info in source.infolist():
+            data = source.read(info.filename)
+            if info.filename == f"knowledge/{name}":
+                data = b"modified"
+            target.writestr(info.filename, data)
+
+    with pytest.raises(BackupError, match="SHA-256"):
+        validate_backup_archive(tampered, tmp_path / "tampered-staging")
+
+
+def test_restore_rejects_path_traversal_entry(tmp_path: Path) -> None:
+    archive = tmp_path / "traversal.zip"
+    manifest = {
+        "format": "blinky-desktop-backup",
+        "format_version": 1,
+        "entries": [
+            {"path": "../outside.txt", "size_bytes": 1, "sha256": "0" * 64},
+            {"path": "database.sqlite3", "size_bytes": 1, "sha256": "0" * 64},
+        ],
+    }
+    with zipfile.ZipFile(archive, "w") as target:
+        target.writestr("manifest.json", json.dumps(manifest))
+        target.writestr("../outside.txt", b"x")
+        target.writestr("database.sqlite3", b"x")
+
+    with pytest.raises(BackupError, match="unsafe"):
+        validate_backup_archive(archive, tmp_path / "traversal-staging")
+
+
+def test_apply_restore_preserves_previous_data_backup(tmp_path: Path) -> None:
+    database = tmp_path / "blinky.sqlite3"
+    uploads = tmp_path / "uploads"
+    uploads.mkdir()
+    current_name = "c" * 32 + ".txt"
+    (uploads / current_name).write_bytes(b"current data")
+    _database(database, current_name)
+
+    incoming_name = "d" * 32 + ".pdf"
+    incoming = _make_backup(tmp_path / "incoming", incoming_name, b"%PDF-1.7\nnew data")
+    pending = tmp_path / "pending_restore.zip"
+    pending.write_bytes(incoming.read_bytes())
+
+    assert apply_pending_restore(database, uploads, pending) is True
+    assert not pending.exists()
+    assert not (uploads / current_name).exists()
+    assert (uploads / incoming_name).read_bytes() == b"%PDF-1.7\nnew data"
+    with sqlite3.connect(database) as restored:
+        assert restored.execute(
+            "SELECT storage_filename FROM knowledge_documents"
+        ).fetchone()[0] == incoming_name
+
+    safety_backup = tmp_path / "pre-restore-backup.zip"
+    assert safety_backup.is_file()
+    with zipfile.ZipFile(safety_backup) as archive:
+        assert archive.read(f"knowledge/{current_name}") == b"current data"
