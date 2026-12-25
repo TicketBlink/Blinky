@@ -68,7 +68,7 @@ export default function KnowledgeLibrary() {
       <main className="knowledge-page">
     <div className="knowledge-breadcrumb"><a href="/">Workspace</a><span>/</span> Knowledge library</div>
     <div className="knowledge-heading">
-      <div><div className="eyebrow">YOUR BRAND'S SOURCE OF TRUTH</div><h1>Knowledge library</h1><p>Collect the documents your support AI should know and follow.</p></div>
+      <div><div className="eyebrow">YOUR BRAND&apos;S SOURCE OF TRUTH</div><h1>Knowledge library</h1><p>Collect the documents your support AI should know and follow.</p></div>
       <label className={`upload-button ${uploading ? "disabled" : ""}`}>{uploading ? "Uploading…" : "＋ Add documents"}<input type="file" accept={ACCEPTED} disabled={uploading} onChange={upload} /></label>
     </div>
     <section className="upload-guidance"><div className="upload-symbol">↥</div><div><h2>Bring your brand knowledge together</h2><p>Upload FAQs, product guides, policies and support documentation. Files stay in your local Blinky storage.</p><span>PDF · DOCX · TXT · MD · CSV <i /> Up to 20 MB per file</span></div></section>
