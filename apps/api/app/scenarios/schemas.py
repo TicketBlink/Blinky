@@ -45,7 +45,18 @@ class BatchSummary(BaseModel):
     in_progress_count: int
     completed_count: int
     evaluated_count: int
+    security_checked_count: int
+    security_failed_count: int
+    security_not_tested_count: int
     created_at: datetime
+
+
+class BatchSecurityCheckSummary(BaseModel):
+    batch_id: str
+    eligible_runs: int
+    checked_count: int
+    failed_count: int
+    not_tested_count: int
 
 
 class RunCreate(BaseModel):
