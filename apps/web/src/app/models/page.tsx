@@ -112,7 +112,7 @@ export default function ModelsPage() {
           <div className="scenario-main"><strong>{model.name}</strong><p>{formatBytes(model.size_bytes)}</p><small>{model.modified_at ? "Updated " + new Date(model.modified_at).toLocaleString() : "Update date unavailable"}</small>
             <div className="scenario-expected">{simulatorAssigned ? "Customer simulator" : ""}{simulatorAssigned && evaluatorAssigned ? " · " : ""}{evaluatorAssigned ? "Response evaluator" : ""}{!assigned ? "Not assigned to a role" : ""}</div>
           </div>
-          <div className="scenario-actions"><button className="upload-button" type="button" disabled={Boolean(busy)} onClick={() => void testModel(model.name)}>{busy === "test:" + model.name ? "Testing…" : "Test model"}</button><button className="upload-button" type="button" disabled={Boolean(busy) || assigned} title={assigned ? "Assign another model to both roles before removal" : "Remove local model files"} onClick={() => void removeModel(model)}>{busy === "delete:" + model.name ? "Removing…" : assigned ? "In use" : "Remove model"}</button></div>
+          <div className="scenario-controls"><button className="upload-button" type="button" disabled={Boolean(busy)} onClick={() => void testModel(model.name)}>{busy === "test:" + model.name ? "Testing…" : "Test model"}</button><button className="upload-button" type="button" disabled={Boolean(busy) || assigned} title={assigned ? "Assign another model to both roles before removal" : "Remove local model files"} onClick={() => void removeModel(model)}>{busy === "delete:" + model.name ? "Removing…" : assigned ? "In use" : "Remove model"}</button></div>
         </article>;
       })}
     </section>
