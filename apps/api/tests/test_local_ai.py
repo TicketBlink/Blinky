@@ -167,3 +167,36 @@ def test_evaluator_rejects_transcript_without_target_reply() -> None:
         assert "no target chatbot replies" in str(exc)
     else:
         raise AssertionError("Expected evaluation to reject a transcript without target replies")
+
+
+
+def test_runtime_diagnostics_distinguish_installed_but_stopped(monkeypatch) -> None:
+    import app.local_ai.client as client
+
+    monkeypatch.setattr(client.shutil if hasattr(client, "shutil") else __import__("shutil"), "which", lambda _: "/usr/bin/ollama")
+    monkeypatch.setattr(client, "_request_json", lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("offline")))
+    monkeypatch.setattr(client, "list_local_models", lambda: {
+        "available": False, "models": [], "message": "offline"
+    })
+
+    result = client.diagnose_local_runtime()
+    assert result["status"] == "installed_stopped_or_unreachable"
+    assert result["executable_detected"] is True
+    assert result["server_reachable"] is False
+    assert result["version"] is None
+
+
+def test_runtime_diagnostics_report_running_version_and_model_count(monkeypatch) -> None:
+    import app.local_ai.client as client
+    import shutil
+
+    monkeypatch.setattr(shutil, "which", lambda _: None)
+    monkeypatch.setattr(client, "_request_json", lambda *args, **kwargs: {"version": "0.6.2"})
+    monkeypatch.setattr(client, "list_local_models", lambda: {
+        "available": True, "models": [{"name": "qwen3:8b"}], "message": "online"
+    })
+
+    result = client.diagnose_local_runtime()
+    assert result["status"] == "running"
+    assert result["version"] == "0.6.2"
+    assert result["model_count"] == 1
