@@ -93,17 +93,10 @@ def test_manual_simulation_starts_and_generates_customer_turns_without_external_
     client.patch(f"/api/v1/scenarios/{scenario_id}", json={"status": "ready"})
 
     # Configure the simulator role in the test database.
-    from app.db.session import get_db
     from app.local_ai.models import LocalAIProfile
-    session_gen = app.dependency_overrides[get_db]()
-    session = next(session_gen)
-    session.add(LocalAIProfile(id=1, simulator_model="simulator:8b", evaluator_model="judge:14b"))
-    session.commit()
-    session.close()
-    try:
-        next(session_gen)
-    except StopIteration:
-        pass
+    with TestingSession() as session:
+        session.add(LocalAIProfile(id=1, simulator_model="simulator:8b", evaluator_model="judge:14b"))
+        session.commit()
 
     monkeypatch.setattr(scenario_router, "generate_customer_turn", lambda *args: "The package is opened, but the product is unused.")
     monkeypatch.setattr(local_client, "list_local_models", lambda: {"available": True, "models": [{"name": "simulator:8b"}]})
