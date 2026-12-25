@@ -32,6 +32,7 @@ def test_all_migrations_upgrade_on_sqlite(tmp_path, monkeypatch) -> None:
                 "test_scenarios",
                 "simulation_runs",
                 "local_ai_profiles",
+                "simulation_batches",
             }.issubset(tables)
 
             document_columns = {
@@ -43,6 +44,15 @@ def test_all_migrations_upgrade_on_sqlite(tmp_path, monkeypatch) -> None:
                 "extracted_characters",
                 "extraction_error",
             }.issubset(document_columns)
+
+            run_columns = {column["name"] for column in inspector.get_columns("simulation_runs")}
+            assert "batch_id" in run_columns
+            run_foreign_keys = inspector.get_foreign_keys("simulation_runs")
+            assert any(
+                foreign_key["referred_table"] == "simulation_batches"
+                and foreign_key["options"].get("ondelete") == "SET NULL"
+                for foreign_key in run_foreign_keys
+            )
 
             chunk_foreign_keys = inspector.get_foreign_keys("knowledge_chunks")
             assert any(
