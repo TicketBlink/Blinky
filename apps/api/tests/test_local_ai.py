@@ -1,4 +1,5 @@
 import json
+import shutil
 
 from app.local_ai.client import evaluate_simulation, list_local_models, test_local_model as run_local_model_smoke_test, validate_ollama_base_url
 
@@ -173,7 +174,7 @@ def test_evaluator_rejects_transcript_without_target_reply() -> None:
 def test_runtime_diagnostics_distinguish_installed_but_stopped(monkeypatch) -> None:
     import app.local_ai.client as client
 
-    monkeypatch.setattr(client.shutil if hasattr(client, "shutil") else __import__("shutil"), "which", lambda _: "/usr/bin/ollama")
+    monkeypatch.setattr(shutil, "which", lambda _: "/usr/bin/ollama")
     monkeypatch.setattr(client, "_request_json", lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("offline")))
     monkeypatch.setattr(client, "list_local_models", lambda: {
         "available": False, "models": [], "message": "offline"
