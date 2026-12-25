@@ -304,3 +304,90 @@ def test_ollama_http_errors_preserve_status_for_safe_handling(monkeypatch) -> No
         assert exc.status_code == 500
     else:
         raise AssertionError("Expected an Ollama HTTP error with its status code")
+
+
+def test_download_preflight_only_allows_curated_models(monkeypatch) -> None:
+    import app.local_ai.downloads as downloads
+    monkeypatch.setattr(downloads, "list_local_models", lambda: {"available": True, "models": []})
+    monkeypatch.setattr(downloads.shutil, "disk_usage", lambda _: type("Usage", (), {"free": 100 * 1024 ** 3})())
+    result = downloads.preflight_model_download("qwen3.5:4b")
+    assert result["already_installed"] is False
+    assert result["disk_status"] == "likely_enough"
+    assert result["recommended_free_space_gb"] > result["estimated_download_gb"]
+    try:
+        downloads.preflight_model_download("attacker.example/unknown:latest")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Uncatalogued model names must be rejected")
+
+
+def test_download_preflight_detects_installed_model(monkeypatch) -> None:
+    import app.local_ai.downloads as downloads
+    monkeypatch.setattr(downloads, "list_local_models", lambda: {"available": True, "models": [{"name": "qwen3.5:4b"}]})
+    result = downloads.preflight_model_download("qwen3.5:4b")
+    assert result["already_installed"] is True
+
+
+def test_download_requires_explicit_confirmation(monkeypatch) -> None:
+    import app.local_ai.downloads as downloads
+    try:
+        downloads.start_model_download("qwen3.5:4b", False)
+    except ValueError as exc:
+        assert "confirmation" in str(exc)
+    else:
+        raise AssertionError("Download must require explicit confirmation")
+
+
+def test_download_manager_tracks_stream_progress_and_verifies_model(monkeypatch) -> None:
+    import json
+    import app.local_ai.downloads as downloads
+
+    class FakeResponse:
+        status = 200
+        def __init__(self):
+            self.lines = [
+                json.dumps({"status": "pulling manifest"}).encode() + b"\n",
+                json.dumps({"status": "pulling layer", "digest": "sha256:abc", "total": 1000, "completed": 500}).encode() + b"\n",
+                json.dumps({"status": "success"}).encode() + b"\n",
+            ]
+        def __enter__(self): return self
+        def __exit__(self, *args): return None
+        def readline(self, limit): return self.lines.pop(0) if self.lines else b""
+
+    class FakeOpener:
+        def open(self, request, timeout):
+            assert request.full_url == "http://localhost:11434/api/pull"
+            assert json.loads(request.data)["model"] == "qwen3.5:4b"
+            assert json.loads(request.data)["stream"] is True
+            return FakeResponse()
+
+    class InlineThread:
+        def __init__(self, target, args, **kwargs): self.target, self.args = target, args
+        def start(self): self.target(*self.args)
+
+    monkeypatch.setattr(downloads, "get_settings", lambda: type("Settings", (), {"ollama_base_url": "http://localhost:11434"})())
+    monkeypatch.setattr(downloads, "build_opener", lambda *args, **kwargs: FakeOpener())
+    monkeypatch.setattr(downloads, "list_local_models", lambda: {"available": True, "models": [{"name": "qwen3.5:4b"}]})
+    monkeypatch.setattr(downloads.shutil, "disk_usage", lambda _: type("Usage", (), {"free": 100 * 1024 ** 3})())
+    monkeypatch.setattr(downloads.threading, "Thread", InlineThread)
+    result = downloads.start_model_download("qwen3.5:4b", True)
+    assert result["status"] == "completed"
+    assert result["progress_percent"] == 100.0
+    assert result["message"].startswith("Model downloaded and verified")
+
+
+def test_download_cancel_marks_active_job(monkeypatch) -> None:
+    import threading
+    import app.local_ai.downloads as downloads
+    job_id = "test-cancel-job"
+    event = threading.Event()
+    with downloads._lock:
+        downloads._jobs[job_id] = {"id": job_id, "status": "running", "updated_at": 1.0}
+        downloads._cancel_events[job_id] = event
+    result = downloads.cancel_model_download(job_id)
+    assert result["status"] == "cancelling"
+    assert event.is_set()
+    with downloads._lock:
+        downloads._jobs.pop(job_id, None)
+        downloads._cancel_events.pop(job_id, None)
