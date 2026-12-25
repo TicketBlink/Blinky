@@ -124,3 +124,9 @@ Desktop.ini
 !.vscode/settings.example.json
 *.swp
 *.swo
+
+# Rust / Tauri desktop build output
+/target/
+apps/desktop/gen/
+apps/desktop/resources/blinky-api/*
+!apps/desktop/resources/blinky-api/.gitkeep
