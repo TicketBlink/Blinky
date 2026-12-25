@@ -7,7 +7,6 @@ import importlib.util
 import json
 import platform
 import re
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -144,7 +143,7 @@ def main() -> int:
             "[INFO] Native release target: build the macOS DMG on macOS and the Windows installer on Windows."
         )
     elif system == "Darwin":
-        print("[INFO] macOS target: this host can produce the Apple Silicon/macOS installer.")
+        print(f"[INFO] macOS target: this host can produce a macOS installer for {platform.machine()}.")
         print("[INFO] Ensure Xcode Command Line Tools are installed.")
     else:
         print("[INFO] Windows target: this host can produce the Windows installer.")
