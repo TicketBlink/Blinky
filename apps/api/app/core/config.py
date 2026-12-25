@@ -1,13 +1,16 @@
 from functools import lru_cache
 
-from pydantic import Field, field_validator
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
-    environment: str = "development"
+    environment: str = Field(
+        default="development",
+        validation_alias=AliasChoices("ENVIRONMENT", "APP_ENV"),
+    )
     log_level: str = "INFO"
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
     database_url: str = "postgresql+psycopg://blinky:blinky_dev_only@localhost:5432/blinky"
@@ -20,7 +23,7 @@ class Settings(BaseSettings):
     def validate_environment(cls, value: str) -> str:
         allowed = {"development", "test", "production"}
         if value not in allowed:
-            raise ValueError(f"ENVIRONMENT must be one of: {', '.join(sorted(allowed))}")
+            raise ValueError(f"APP_ENV must be one of: {', '.join(sorted(allowed))}")
         return value
 
     @field_validator("max_upload_size_bytes")
