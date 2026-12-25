@@ -6,7 +6,6 @@ Downloads are started only by an explicit API request from the local UI.
 import json
 import secrets
 import shutil
-import shutil
 import threading
 import time
 from pathlib import Path
