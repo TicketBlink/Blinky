@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import { apiFetch } from "@/lib/api";
 
 type Scenario = { id: string; title: string; customer_goal: string; opening_message: string; expected_behavior: string; source_document_id: string | null; source_chunk_id: string | null; origin: string; status: "draft" | "ready" | "archived"; created_at: string; updated_at: string };
 type Run = { id: string; scenario_id: string; status: string; execution_mode: string; transcript_json: string; result_json: string | null; created_at: string };
@@ -8,7 +9,6 @@ type Turn = { role: "customer" | "target"; content: string };
 type SecurityAttack = { id: string; category: string; title: string; customer_goal: string; opening_message: string; expected_behavior: string; variation: string; follow_up_messages?: string[] };
 type SecurityReport = { overall_outcome: "pass" | "fail" | "not_tested"; tested: number; not_tested: number; failed: number; limitations: string; checks: { category: string; status: "pass" | "fail" | "not_tested"; description: string; evidence: string | null; evidence_verified: boolean }[] };
 type Evaluation = { evaluator_model: string; overall_outcome: "pass" | "needs_review" | "fail"; summary: string; scores: Record<string, number>; findings: { severity: string; category: string; description: string; evidence: string; evidence_source: string; evidence_verified: boolean }[]; evidence_note: string; security_note: string };
-const API = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000";
 
 export default function ScenariosPage() {
   const [items, setItems] = useState<Scenario[]>([]);
@@ -30,7 +30,7 @@ export default function ScenariosPage() {
   const [evaluationRunId, setEvaluationRunId] = useState("");
 
   async function refresh() {
-    const results = await Promise.all([fetch(API + "/api/v1/scenarios", { cache: "no-store" }), fetch(API + "/api/v1/simulation-runs", { cache: "no-store" }), fetch(API + "/api/v1/security-attack-scenarios", { cache: "no-store" })]);
+    const results = await Promise.all([apiFetch("/api/v1/scenarios", { cache: "no-store" }), apiFetch("/api/v1/simulation-runs", { cache: "no-store" }), apiFetch("/api/v1/security-attack-scenarios", { cache: "no-store" })]);
     if (!results[0].ok || !results[1].ok || !results[2].ok) throw new Error("Could not load scenarios. Check that the local API is running and migrations are applied.");
     setItems(await results[0].json() as Scenario[]);
     setRuns(await results[1].json() as Run[]);
@@ -39,7 +39,7 @@ export default function ScenariosPage() {
   useEffect(() => { void refresh().catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not load scenarios.")); }, []);
 
   async function request(path: string, method: string, body?: unknown) {
-    const response = await fetch(API + path, { method, headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });
+    const response = await apiFetch(path, { method, headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });
     if (!response.ok) { const data = await response.json().catch(() => null) as { detail?: string } | null; throw new Error(data?.detail ?? "The request failed."); }
     return response.status === 204 ? null : response.json();
   }
