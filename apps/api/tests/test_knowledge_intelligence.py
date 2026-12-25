@@ -88,3 +88,17 @@ def test_intelligence_report_returns_baseline_topic_gaps(client: TestClient) -> 
     assert report["faq_candidate_count"] == 0
     assert report["uncovered_topic_count"] == report["topic_count"]
     assert report["analysis_mode"] == "deterministic_local_knowledge_intelligence"
+
+
+def test_intelligence_report_preserves_offsets_for_prefixed_crlf_faq(client: TestClient) -> None:
+    source = "# FAQ\r\n  Q: What is the return window?\r\nA: 30 days.\r\n"
+    uploaded = client.post(
+        "/api/v1/knowledge/documents",
+        files={"file": ("faq.txt", source.encode(), "text/plain")},
+    )
+    assert uploaded.status_code == 201
+    report = client.get("/api/v1/knowledge/documents/intelligence-report").json()
+    faq = report["faq_candidates"][0]
+    source_ref = faq["sources"][0]
+    assert source[source_ref["question_start_char"]:source_ref["question_end_char"]] == faq["question"]
+    assert source[source_ref["answer_start_char"]:source_ref["answer_end_char"]] == faq["answer"]
