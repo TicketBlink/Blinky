@@ -94,3 +94,12 @@ Use `GET /api/v1/knowledge/documents/intelligence-report` or **Analyze coverage 
 - Examples of source chunks supporting each detected topic, plus topics not detected.
 
 This is deterministic local analysis, not semantic AI. Topic gaps are prompts for human review, not requirements. It does not create FAQ answers, decide policy truth, or prove that a topic is irrelevant. Check each candidate against the original source before using it. The endpoint is unauthenticated local-development functionality; do not expose it publicly.
+
+
+## Local AI model configuration
+
+Start Ollama locally and install the models you want to use. Blinky does not download model weights. The default API address is `http://localhost:11434`; when the API runs in Docker and Ollama runs on the host, set `OLLAMA_BASE_URL=http://host.docker.internal:11434` in your private `.env` file.
+
+Open **Settings** to inspect installed models, run a fixed local connectivity test, and choose separate models for the customer simulator and response evaluator. Different models are recommended to reduce self-evaluation bias. The model-role selections are stored in the local database; `alembic upgrade head` applies the required migration.
+
+The smoke test sends only a fixed, non-customer prompt to the selected installed model. This does not yet execute scenarios or connect to a target chatbot. See [LOCAL-AI.md](LOCAL-AI.md) for endpoint and safety details.
