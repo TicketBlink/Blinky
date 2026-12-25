@@ -51,7 +51,7 @@ Model availability, hardware requirements, and performance depend on the model s
 - Installed model inventory in the Settings page.
 - A fixed-prompt smoke test for an already-installed model; no arbitrary prompt or tool execution.
 
-These checks do not yet run customer simulations or evaluate chatbot conversations.
+Simulator and evaluator model roles can now be selected independently and saved locally. These settings do not yet run customer simulations or evaluate chatbot conversations.
 
 ## Safety model
 
