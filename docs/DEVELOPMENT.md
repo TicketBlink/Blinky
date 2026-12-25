@@ -9,11 +9,15 @@
 
 ## One-time local configuration
 
-From the repository root, run:\n\n```bash\ncp .env.example .env\n```\n\nKeep .env private; it is ignored by Git. The sample values are for local development only.
+From the repository root:
+
+```bash
+cp .env.example .env
+```
+
+Keep .env private; it is ignored by Git. The sample values are for local development only.
 
 ## Start PostgreSQL
-
-From the repository root:
 
 ```bash
 docker compose -f infra/docker-compose.yml up -d db
@@ -34,7 +38,7 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
 API docs: http://127.0.0.1:8000/docs
 
-The first migration creates the knowledge document metadata table. Uploaded file bytes are stored in the local storage directory configured by LOCAL_STORAGE_PATH (default: ./local-data relative to the API working directory).
+Migrations create the knowledge document metadata and extracted-text fields. Uploaded bytes remain in local storage (default: ./local-data relative to the API working directory).
 
 ## Start the web app
 
@@ -58,4 +62,4 @@ cd ../.. && npm run lint:web
 
 ## Current knowledge-library scope
 
-The initial library accepts PDF, DOCX, TXT, Markdown and CSV files, stores them locally, and lists their metadata. It does not yet extract text, index content, scan files with antivirus, or interpret document contents. Authentication and multi-user workspace authorization are not implemented, so keep the app on your own machine and do not upload sensitive customer information.
+The library accepts PDF, DOCX, TXT, Markdown and CSV files, stores them locally, and extracts bounded plain text locally. PDF extraction is text-based only; scanned images require OCR, which is not included. Extraction is capped at 200 PDF pages, 20,000 CSV rows, 200 CSV columns, and 1,000,000 extracted characters per document. AI interpretation, embeddings, antivirus scanning, authentication, and multi-user workspace authorization are not implemented. Keep the app on your own machine and do not upload sensitive customer information yet.
