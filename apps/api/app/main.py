@@ -1,7 +1,9 @@
+import hmac
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -10,28 +12,66 @@ from app.core.config import get_settings
 from app.db.session import engine
 
 
+DESKTOP_ALLOWED_ORIGINS = {"tauri://localhost", "http://tauri.localhost"}
+DESKTOP_LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     yield
 
 
 settings = get_settings()
+if settings.desktop_mode and (
+    not settings.desktop_api_token or len(settings.desktop_api_token) < 32
+):
+    raise RuntimeError(
+        "Desktop mode requires BLINKY_DESKTOP_TOKEN with at least 32 characters."
+    )
+
 app = FastAPI(
     title="Blinky API",
     description="Local-first customer-support AI simulation and evaluation API.",
     version="0.1.0",
-    docs_url="/docs" if settings.environment != "production" else None,
+    docs_url="/docs" if settings.environment != "production" and not settings.desktop_mode else None,
     redoc_url=None,
+    openapi_url=None if settings.desktop_mode else "/openapi.json",
     lifespan=lifespan,
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.cors_origins,
+    allow_origins=sorted(DESKTOP_ALLOWED_ORIGINS) if settings.desktop_mode else settings.cors_origins,
     allow_credentials=False,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "Authorization", "X-Request-ID"],
+    allow_headers=["Content-Type", "Authorization", "X-Request-ID", "X-Blinky-Desktop-Token"],
 )
+
+
+@app.middleware("http")
+async def protect_desktop_api(request: Request, call_next):
+    if not settings.desktop_mode:
+        return await call_next(request)
+
+    origin = request.headers.get("origin")
+    if request.method == "OPTIONS":
+        if origin not in DESKTOP_ALLOWED_ORIGINS:
+            return JSONResponse(status_code=403, content={"detail": "Desktop origin is not allowed."})
+        return await call_next(request)
+
+    host = request.url.hostname
+    if host not in DESKTOP_LOOPBACK_HOSTS:
+        return JSONResponse(status_code=403, content={"detail": "The API only accepts loopback hosts."})
+    if origin not in DESKTOP_ALLOWED_ORIGINS:
+        return JSONResponse(status_code=403, content={"detail": "Desktop origin is not allowed."})
+
+    supplied_token = request.headers.get("x-blinky-desktop-token", "")
+    expected_token = settings.desktop_api_token or ""
+    if not hmac.compare_digest(supplied_token, expected_token):
+        return JSONResponse(status_code=401, content={"detail": "Desktop session authorization failed."})
+
+    return await call_next(request)
+
 
 app.include_router(api_router, prefix="/api/v1")
 
