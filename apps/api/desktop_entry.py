@@ -5,6 +5,7 @@ and absolute uploads directory through the environment.
 """
 
 import os
+import socket
 import sys
 from pathlib import Path
 
@@ -45,8 +46,8 @@ def prepare_desktop_runtime() -> tuple[int, Path]:
         port = int(os.environ["BLINKY_DESKTOP_PORT"])
     except (KeyError, ValueError):
         raise RuntimeError("BLINKY_DESKTOP_PORT must be a valid TCP port.") from None
-    if not 1 <= port <= 65535:
-        raise RuntimeError("BLINKY_DESKTOP_PORT must be between 1 and 65535.")
+    if not 0 <= port <= 65535:
+        raise RuntimeError("BLINKY_DESKTOP_PORT must be between 0 and 65535.")
 
     database_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     uploads_path.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -71,14 +72,23 @@ def run() -> None:
     # Import the application only after migrations have completed successfully.
     from app.main import app
 
-    uvicorn.run(
+    listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    listener.bind(("127.0.0.1", port))
+    listener.listen(2048)
+    listener.setblocking(False)
+    actual_port = listener.getsockname()[1]
+    print(f"BLINKY_API_READY:{actual_port}", flush=True)
+
+    server_config = uvicorn.Config(
         app,
         host="127.0.0.1",
-        port=port,
+        port=actual_port,
         log_level=get_settings().log_level.lower(),
         access_log=False,
         reload=False,
     )
+    uvicorn.Server(server_config).run(sockets=[listener])
 
 
 if __name__ == "__main__":
