@@ -132,6 +132,9 @@ def start_manual_run(run_id: str, db: DbSession):
     scenario = db.get(TestScenario, run.scenario_id)
     if scenario is None or scenario.status != "ready":
         raise HTTPException(status_code=409, detail="The scenario must still be ready before starting.")
+    profile = db.get(LocalAIProfile, 1)
+    if profile is None or not profile.simulator_model:
+        raise HTTPException(status_code=409, detail="Choose and save a simulator model in Settings before starting.")
     run.status = "in_progress"
     run.execution_mode = "manual"
     run.transcript_json = json.dumps([{"role": "customer", "content": scenario.opening_message}], ensure_ascii=False)
