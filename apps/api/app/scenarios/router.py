@@ -174,6 +174,9 @@ def create_simulation_batch(payload: BatchCreate, db: DbSession):
         "in_progress_count": 0,
         "completed_count": 0,
         "evaluated_count": 0,
+        "security_checked_count": 0,
+        "security_failed_count": 0,
+        "security_not_tested_count": 0,
         "created_at": batch.created_at,
     }
 
