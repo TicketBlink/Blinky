@@ -8,8 +8,8 @@ use std::{
     io::{BufRead, BufReader, Read, Write},
     net::{SocketAddr, TcpStream},
     path::PathBuf,
-    process::{Child, ChildStdout, Command, Stdio},
-    sync::{mpsc, Mutex},
+    process::{Child, ChildStderr, ChildStdout, Command, Stdio},
+    sync::{mpsc, Arc, Mutex},
     thread,
     time::{Duration, Instant},
 };
@@ -76,6 +76,46 @@ fn sidecar_executable(resource_dir: &std::path::Path) -> PathBuf {
 
 /// Read the actual port chosen by the child after it has bound its own socket.
 /// This avoids releasing a reserved port and racing another local process.
+fn capture_stderr(stderr: ChildStderr, token: String) -> (Arc<Mutex<String>>, thread::JoinHandle<()>) {
+    const MAX_DIAGNOSTIC_BYTES: usize = 12 * 1024;
+    let captured = Arc::new(Mutex::new(String::new()));
+    let output = Arc::clone(&captured);
+    let reader = thread::spawn(move || {
+        let reader = BufReader::new(stderr);
+        for line in reader.lines() {
+            match line {
+                Ok(line) => {
+                    let safe_line = line.replace(&token, "[redacted]");
+                    if let Ok(mut buffer) = output.lock() {
+                        buffer.push_str(&safe_line);
+                        buffer.push('\\n');
+                        if buffer.len() > MAX_DIAGNOSTIC_BYTES {
+                            let excess = buffer.len() - MAX_DIAGNOSTIC_BYTES;
+                            let boundary = buffer
+                                .char_indices()
+                                .find(|(index, _)| *index >= excess)
+                                .map(|(index, _)| index)
+                                .unwrap_or(buffer.len());
+                            buffer.drain(..boundary);
+                        }
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+    });
+    (captured, reader)
+}
+
+fn startup_error(message: &str, diagnostics: &Arc<Mutex<String>>) -> String {
+    let details = diagnostics.lock().map(|value| value.clone()).unwrap_or_default();
+    if details.trim().is_empty() {
+        message.to_string()
+    } else {
+        format!("{message}\\n\\nStartup diagnostics (sensitive values redacted):\\n{details}")
+    }
+}
+
 fn wait_for_api(child: &mut Child, stdout: ChildStdout, token: &str) -> Result<u16, String> {
     let (sender, receiver) = mpsc::channel();
     thread::spawn(move || {
@@ -191,8 +231,13 @@ fn start_runtime(app: &tauri::App) -> Result<DesktopRuntime, Box<dyn std::error:
         .env("UPLOADS_DIRECTORY", uploads_dir.to_string_lossy().as_ref())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .spawn()?;
+
+    let stderr = child.stderr.take().ok_or_else(|| {
+        std::io::Error::other("Could not capture local API diagnostics")
+    })?;
+    let (diagnostics, diagnostics_reader) = capture_stderr(stderr, token.clone());
 
     let stdout = child.stdout.take().ok_or_else(|| {
         std::io::Error::other("Could not capture local API startup channel")
@@ -202,10 +247,12 @@ fn start_runtime(app: &tauri::App) -> Result<DesktopRuntime, Box<dyn std::error:
         Err(error) => {
             let _ = child.kill();
             let _ = child.wait();
-            return Err(std::io::Error::other(error).into());
+            let _ = diagnostics_reader.join();
+            return Err(std::io::Error::other(startup_error(&error, &diagnostics)).into());
         }
     };
 
+    drop(diagnostics_reader);
     let api = ApiConfig { port, token };
     Ok(DesktopRuntime { child: Mutex::new(Some(child)), api })
 }
