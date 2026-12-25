@@ -408,3 +408,63 @@ def test_download_requires_acknowledgement_when_disk_space_is_low(monkeypatch) -
         assert "Acknowledge" in str(exc)
     else:
         raise AssertionError("Low disk space must require explicit acknowledgement")
+
+
+def test_model_removal_rejects_models_assigned_to_roles(monkeypatch) -> None:
+    from fastapi import HTTPException
+    from app.local_ai.router import ModelDeleteRequest, remove_local_model
+
+    class FakeDb:
+        def get(self, model, key):
+            return type("Profile", (), {"simulator_model": "qwen3.5:4b", "evaluator_model": "qwen3.5:9b"})()
+
+    monkeypatch.setattr("app.local_ai.router.delete_local_model", lambda _: (_ for _ in ()).throw(AssertionError("must not delete assigned model")))
+    try:
+        remove_local_model(ModelDeleteRequest(model="qwen3.5:4b", confirm_delete=True), FakeDb())
+    except HTTPException as exc:
+        assert exc.status_code == 409
+        assert "assigned" in exc.detail
+    else:
+        raise AssertionError("Assigned model removal must be blocked")
+
+
+def test_model_removal_requires_confirmation() -> None:
+    from fastapi import HTTPException
+    from app.local_ai.router import ModelDeleteRequest, remove_local_model
+
+    class FakeDb:
+        def get(self, model, key): return None
+
+    try:
+        remove_local_model(ModelDeleteRequest(model="qwen3.5:4b", confirm_delete=False), FakeDb())
+    except HTTPException as exc:
+        assert exc.status_code == 422
+    else:
+        raise AssertionError("Model removal must require explicit confirmation")
+
+
+def test_delete_local_model_verifies_inventory_and_uses_local_delete_api(monkeypatch) -> None:
+    import app.local_ai.client as client
+
+    calls = []
+    inventories = [
+        {"available": True, "models": [{"name": "qwen3.5:4b"}]},
+        {"available": True, "models": []},
+    ]
+    class Response:
+        status = 200
+        def __enter__(self): return self
+        def __exit__(self, *args): return None
+        def read(self, limit): return b""
+    class Opener:
+        def open(self, request, timeout):
+            calls.append((request, timeout))
+            return Response()
+    monkeypatch.setattr(client, "get_settings", lambda: type("Settings", (), {"ollama_base_url": "http://localhost:11434"})())
+    monkeypatch.setattr(client, "list_local_models", lambda: inventories.pop(0))
+    monkeypatch.setattr(client, "build_opener", lambda *args, **kwargs: Opener())
+    result = client.delete_local_model("qwen3.5:4b")
+    assert result["success"] is True
+    assert calls[0][0].method == "DELETE"
+    assert calls[0][0].full_url == "http://localhost:11434/api/delete"
+    assert json.loads(calls[0][0].data) == {"model": "qwen3.5:4b"}
