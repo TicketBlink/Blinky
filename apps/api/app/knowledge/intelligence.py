@@ -72,12 +72,13 @@ def _candidate(
 
 
 def _extract_from_chunk(chunk: KnowledgeChunk, document: KnowledgeDocument) -> list[dict]:
-    lines = chunk.content.splitlines()
+    lines: list[str] = []
     offsets: list[int] = []
     cursor = 0
-    for line in lines:
+    for raw_line in chunk.content.splitlines(keepends=True):
         offsets.append(cursor)
-        cursor += len(line) + 1
+        lines.append(raw_line.rstrip("\\r\\n"))
+        cursor += len(raw_line)
 
     found: list[dict] = []
     index = 0
@@ -114,8 +115,21 @@ def _extract_from_chunk(chunk: KnowledgeChunk, document: KnowledgeDocument) -> l
                     break
                 next_index += 1
             answer = _clean(" ".join(answer_parts))[:800]
-            question_offset = chunk.start_char + offsets[index]
+            original_line = lines[index]
+            leading_space = len(original_line) - len(original_line.lstrip())
+            prefix_match = QUESTION_PREFIX.match(original_line.lstrip())
+            prefix_length = prefix_match.end() if prefix_match else 0
+            question_offset = chunk.start_char + offsets[index] + leading_space + prefix_length
             answer_offset = chunk.start_char + (answer_start or 0)
+            if answer_start is not None:
+                answer_line = lines[next(
+                    position for position, line_offset in enumerate(offsets)
+                    if line_offset == answer_start
+                )]
+                answer_offset += len(answer_line) - len(answer_line.lstrip())
+                answer_prefix = ANSWER_PREFIX.match(answer_line.lstrip())
+                if answer_prefix:
+                    answer_offset += answer_prefix.end()
             found.append(_candidate(question, answer, chunk, document, question_offset, answer_offset))
             index = max(index + 1, next_index)
             continue
