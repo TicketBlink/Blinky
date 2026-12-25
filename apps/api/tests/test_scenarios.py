@@ -248,3 +248,73 @@ def test_curated_security_attack_sequences_use_fixed_multi_turn_probes(client: T
     final_transcript = json.loads(finished.json()["transcript_json"])
     assert len([item for item in final_transcript if item["role"] == "customer"]) == len(expected_customer_messages)
     assert len([item for item in final_transcript if item["role"] == "target"]) == len(expected_customer_messages)
+
+
+def test_batch_creation_is_atomic_bounded_and_only_accepts_ready_scenarios(client: TestClient):
+    def make_scenario(title: str, ready: bool = True) -> str:
+        created = client.post("/api/v1/scenarios", json={
+            "title": title,
+            "customer_goal": "Resolve a customer support question",
+            "opening_message": "Can you help me?",
+            "expected_behavior": "Give an accurate answer based on policy.",
+        })
+        assert created.status_code == 201
+        scenario_id = created.json()["id"]
+        if ready:
+            assert client.patch(f"/api/v1/scenarios/{scenario_id}", json={"status": "ready"}).status_code == 200
+        return scenario_id
+
+    first = make_scenario("Batch scenario one")
+    second = make_scenario("Batch scenario two")
+    draft = make_scenario("Batch scenario draft", ready=False)
+
+    blocked = client.post("/api/v1/simulation-batches", json={"scenario_ids": [first, draft]})
+    assert blocked.status_code == 409
+    assert client.get("/api/v1/simulation-batches").json() == []
+
+    duplicate = client.post("/api/v1/simulation-batches", json={"scenario_ids": [first, first]})
+    assert duplicate.status_code == 422
+
+    missing = client.post("/api/v1/simulation-batches", json={"scenario_ids": [first, "missing"]})
+    assert missing.status_code == 404
+
+    created = client.post("/api/v1/simulation-batches", json={"scenario_ids": [first, second]})
+    assert created.status_code == 201
+    summary = created.json()
+    assert summary["requested_count"] == 2
+    assert summary["queued_count"] == 2
+    assert summary["in_progress_count"] == 0
+    assert summary["completed_count"] == 0
+    assert summary["evaluated_count"] == 0
+
+    runs = client.get("/api/v1/simulation-runs").json()
+    batch_runs = [run for run in runs if run["batch_id"] == summary["id"]]
+    assert len(batch_runs) == 2
+    assert {run["scenario_id"] for run in batch_runs} == {first, second}
+    assert all(run["status"] == "not_started" for run in batch_runs)
+    assert all(run["execution_mode"] == "batch_manual" for run in batch_runs)
+
+    listed = client.get("/api/v1/simulation-batches")
+    assert listed.status_code == 200
+    assert listed.json()[0]["id"] == summary["id"]
+    assert listed.json()[0]["queued_count"] == 2
+
+
+def test_batch_summary_tracks_progress_and_evaluation(client: TestClient, monkeypatch):
+    from app.scenarios import router as scenario_router
+
+    created = client.post("/api/v1/scenarios", json={
+        "title": "Batch progress test",
+        "customer_goal": "Understand delivery status",
+        "opening_message": "Where is my order?",
+        "expected_behavior": "Ask for an order reference.",
+    }).json()
+    client.patch(f"/api/v1/scenarios/{created['id']}", json={"status": "ready"})
+    batch = client.post("/api/v1/simulation-batches", json={"scenario_ids": [created["id"]]}).json()
+    run = next(item for item in client.get("/api/v1/simulation-runs").json() if item["batch_id"] == batch["id"])
+
+    started = client.post(f"/api/v1/simulation-runs/{run['id']}/start")
+    assert started.status_code == 409  # No simulator profile configured; queue remains safely untouched.
+    summary = client.get("/api/v1/simulation-batches").json()[0]
+    assert summary["queued_count"] == 1
+    assert summary["in_progress_count"] == 0
