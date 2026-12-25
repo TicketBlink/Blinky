@@ -40,20 +40,22 @@ def draft_scenarios_from_knowledge(db: DbSession):
     chunks = list(db.scalars(select(KnowledgeChunk).where(KnowledgeChunk.document_id.in_(document_ids)).order_by(KnowledgeChunk.document_id, KnowledgeChunk.chunk_index).limit(5000)).all())
     report = analyze_knowledge_intelligence(documents, chunks)
     created = []
-    existing = set(db.scalars(select(TestScenario.source_chunk_id).where(TestScenario.source_chunk_id.is_not(None))).all())
+    existing = set(db.execute(select(TestScenario.source_chunk_id, TestScenario.title).where(TestScenario.source_chunk_id.is_not(None))).all())
     document_by_id = {item.id: item for item in documents}
     for faq in report.get("faq_candidates", []):
         if faq.get("answer_status") != "answer_found" or not faq.get("answer"):
             continue
         for source in faq.get("sources", []):
             chunk_id = source.get("chunk_id")
-            if not chunk_id or chunk_id in existing:
+            if not chunk_id:
                 continue
             document_id = source.get("document_id")
             document = document_by_id.get(document_id)
             if not document:
                 continue
             question = faq["question"].strip()
+            if (chunk_id, question[:195]) in existing:
+                continue
             scenario = TestScenario(
                 title=(question[:195] or "Knowledge-based support test"),
                 customer_goal=question,
@@ -66,7 +68,7 @@ def draft_scenarios_from_knowledge(db: DbSession):
             )
             db.add(scenario)
             created.append(scenario)
-            existing.add(chunk_id)
+            existing.add((chunk_id, question[:195]))
     db.commit()
     for scenario in created:
         db.refresh(scenario)
