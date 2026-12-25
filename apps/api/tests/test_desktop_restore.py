@@ -116,11 +116,6 @@ def test_apply_restore_preserves_previous_data_backup(tmp_path: Path) -> None:
     with zipfile.ZipFile(safety_backup) as archive:
         assert archive.read(f"knowledge/{current_name}") == b"current data"
 
-from fastapi.testclient import TestClient
-
-from app.core.config import get_settings
-from app.main import app
-
 
 def test_restore_upload_requires_desktop_token(monkeypatch, tmp_path: Path) -> None:
     settings = get_settings()
