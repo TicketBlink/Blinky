@@ -43,9 +43,13 @@ def list_document_chunks(document_id: str, db: DbSession) -> list[KnowledgeChunk
 
 @router.get("/quality-report")
 def read_knowledge_quality_report(db: DbSession) -> dict:
-    documents = list(db.scalars(select(KnowledgeDocument).order_by(KnowledgeDocument.created_at.asc())).all())
-    chunks = list(db.scalars(select(KnowledgeChunk).order_by(KnowledgeChunk.document_id, KnowledgeChunk.chunk_index)).all())
-    return analyze_knowledge_quality(documents, chunks)
+    max_documents = 100
+    max_chunks = 5_000
+    documents = list(db.scalars(select(KnowledgeDocument).order_by(KnowledgeDocument.created_at.asc()).limit(max_documents)).all())
+    chunks = list(db.scalars(select(KnowledgeChunk).order_by(KnowledgeChunk.document_id, KnowledgeChunk.chunk_index).limit(max_chunks)).all())
+    report = analyze_knowledge_quality(documents, chunks)
+    report["analysis_limited"] = len(documents) == max_documents or len(chunks) == max_chunks
+    return report
 
 
 @router.get("/{document_id}", response_model=KnowledgeDocumentDetail)
