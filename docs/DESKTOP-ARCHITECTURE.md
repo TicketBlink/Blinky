@@ -22,7 +22,7 @@ The API now supports SQLite connection setup through DATABASE_URL=sqlite:///...:
 - Cross-thread connections are enabled for the API's synchronous SQLAlchemy sessions.
 - Existing PostgreSQL configuration remains unchanged.
 
-The desktop launcher must create the parent directory for the SQLite file before starting the API and set absolute paths for both DATABASE_URL and UPLOADS_DIRECTORY.
+The desktop launcher now creates the app-data directory before starting the API and supplies absolute paths for both DATABASE_URL and UPLOADS_DIRECTORY.
 
 ## Packaging plan
 
@@ -30,7 +30,7 @@ The desktop launcher must create the parent directory for the SQLite file before
 2. Confirm all Alembic migrations run on SQLite and PostgreSQL.
 3. Build the Next.js app as static assets (`apps/web/out`) and verify all routes work without a Next.js server.
 4. Bundle the FastAPI API as a platform-specific executable sidecar using the PyInstaller spec in `apps/api/desktop.spec`.
-5. Add the Tauri shell, controlled sidecar lifecycle, app-data paths, and installer configuration.
+5. Build and test the Tauri shell, controlled sidecar lifecycle, app-data paths, and installer configuration.
 6. Build and manually test macOS and Windows installers on their native operating systems.
 7. Add release signing/notarization only when signing credentials and the associated costs are explicitly approved.
 
@@ -71,3 +71,12 @@ pyinstaller --noconfirm --clean apps/api/desktop.spec
 ```
 
 The resulting `dist/blinky-api/` directory is platform-specific and must be included as a Tauri resource by the desktop packaging step. Do not copy a macOS build to Windows or vice versa. This packaging recipe is source groundwork only; no binary has been built or tested yet.
+
+
+## Tauri shell implementation
+
+The Tauri v2 project is now scaffolded in `apps/desktop`. It loads the static Next.js export, bundles the PyInstaller sidecar resources, creates app-data storage, starts the API child process, exposes the runtime port/token through the Tauri IPC command, and terminates the child on application exit. The Tauri bundle is configured to produce the platform-supported installer targets (DMG on macOS and NSIS/MSI on Windows).
+
+The API now binds its own ephemeral loopback port and writes a single readiness line to its private child-process stdout pipe only after the socket is bound. The desktop shell reads that port and verifies the API with an authenticated health request before opening the UI. This avoids reserving a port, releasing it, and exposing the token to a process that might win a local port race.
+
+See [DESKTOP-APPLICATION.md](DESKTOP-APPLICATION.md) for native build instructions. The shell, Python sidecar, static export, and installers have not yet been compiled or run together; this is implementation groundwork, not a release-ready installer.
