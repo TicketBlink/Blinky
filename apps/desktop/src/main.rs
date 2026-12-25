@@ -88,7 +88,7 @@ fn capture_stderr(stderr: ChildStderr, token: String) -> (Arc<Mutex<String>>, th
                     let safe_line = line.replace(&token, "[redacted]");
                     if let Ok(mut buffer) = output.lock() {
                         buffer.push_str(&safe_line);
-                        buffer.push('\\n');
+                        buffer.push('\n');
                         if buffer.len() > MAX_DIAGNOSTIC_BYTES {
                             let excess = buffer.len() - MAX_DIAGNOSTIC_BYTES;
                             let boundary = buffer
@@ -112,7 +112,7 @@ fn startup_error(message: &str, diagnostics: &Arc<Mutex<String>>) -> String {
     if details.trim().is_empty() {
         message.to_string()
     } else {
-        format!("{message}\\n\\nStartup diagnostics (sensitive values redacted):\\n{details}")
+        format!("{message}\n\nStartup diagnostics (sensitive values redacted):\n{details}")
     }
 }
 
