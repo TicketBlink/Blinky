@@ -73,6 +73,42 @@ def _request_tags(base_url: str) -> dict:
     return payload
 
 
+def diagnose_local_runtime() -> dict:
+    """Return safe Ollama installation, server, version, and model diagnostics."""
+    import shutil
+
+    settings = get_settings()
+    executable = shutil.which("ollama")
+    try:
+        version_payload = _request_json(settings.ollama_base_url, "/api/version")
+        version = version_payload.get("version")
+        if not isinstance(version, str) or not version.strip() or len(version) > 80:
+            version = None
+    except (RuntimeError, ValueError):
+        version = None
+
+    inventory = list_local_models()
+    reachable = inventory["available"]
+    if reachable:
+        status = "running"
+        message = "Ollama is running and responding to Blinky."
+    elif executable:
+        status = "installed_stopped_or_unreachable"
+        message = "The Ollama command is detected, but its local server is not responding. Open Ollama or start its server, then refresh."
+    else:
+        status = "not_detected"
+        message = "Ollama is not reachable and its command was not found on the API process PATH. Install Ollama, open it, then refresh. If it is already installed, restart Blinky so it can inherit the updated PATH."
+    return {
+        "status": status,
+        "executable_detected": executable is not None,
+        "server_reachable": reachable,
+        "version": version,
+        "model_count": len(inventory["models"]),
+        "models": inventory["models"],
+        "message": message,
+    }
+
+
 def list_local_models() -> dict:
     settings = get_settings()
     try:
