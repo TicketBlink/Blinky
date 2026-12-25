@@ -39,9 +39,13 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+desktop_allowed_origins = set(DESKTOP_ALLOWED_ORIGINS)
+if settings.desktop_mode and settings.environment == "development":
+    desktop_allowed_origins.add("http://localhost:3000")
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=sorted(DESKTOP_ALLOWED_ORIGINS) if settings.desktop_mode else settings.cors_origins,
+    allow_origins=sorted(desktop_allowed_origins) if settings.desktop_mode else settings.cors_origins,
     allow_credentials=False,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization", "X-Request-ID", "X-Blinky-Desktop-Token"],
@@ -55,7 +59,7 @@ async def protect_desktop_api(request: Request, call_next):
 
     origin = request.headers.get("origin")
     if request.method == "OPTIONS":
-        if origin not in DESKTOP_ALLOWED_ORIGINS:
+        if origin not in desktop_allowed_origins:
             return JSONResponse(status_code=403, content={"detail": "Desktop origin is not allowed."})
         return await call_next(request)
 
