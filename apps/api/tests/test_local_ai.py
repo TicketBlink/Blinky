@@ -468,3 +468,49 @@ def test_delete_local_model_verifies_inventory_and_uses_local_delete_api(monkeyp
     assert calls[0][0].method == "DELETE"
     assert calls[0][0].full_url == "http://localhost:11434/api/delete"
     assert json.loads(calls[0][0].data) == {"model": "qwen3.5:4b"}
+
+
+def test_model_roles_are_smoke_tested_before_save(monkeypatch) -> None:
+    from app.local_ai.router import ModelProfileUpdate, update_local_ai_profile
+    import app.local_ai.router as router
+
+    class FakeDb:
+        def __init__(self): self.profile = None; self.commits = 0
+        def get(self, model, key): return self.profile
+        def add(self, profile): self.profile = profile
+        def commit(self): self.commits += 1
+        def refresh(self, profile): pass
+
+    monkeypatch.setattr(router, "list_local_models", lambda: {
+        "available": True, "models": [{"name": "sim:4b"}, {"name": "judge:9b"}]
+    })
+    tested = []
+    monkeypatch.setattr(router, "test_local_model", lambda name: tested.append(name) or {"success": True, "response": "ready"})
+    db = FakeDb()
+    result = update_local_ai_profile(ModelProfileUpdate(simulator_model="sim:4b", evaluator_model="judge:9b"), db)
+    assert tested == ["sim:4b", "judge:9b"]
+    assert db.commits == 1
+    assert result == {"simulator_model": "sim:4b", "evaluator_model": "judge:9b"}
+
+
+def test_model_role_save_fails_if_smoke_test_cannot_load(monkeypatch) -> None:
+    from fastapi import HTTPException
+    from app.local_ai.router import ModelProfileUpdate, update_local_ai_profile
+    import app.local_ai.router as router
+
+    class FakeDb:
+        def get(self, model, key): return None
+        def add(self, profile): raise AssertionError("must not save")
+        def commit(self): raise AssertionError("must not commit")
+
+    monkeypatch.setattr(router, "list_local_models", lambda: {
+        "available": True, "models": [{"name": "sim:4b"}, {"name": "judge:9b"}]
+    })
+    monkeypatch.setattr(router, "test_local_model", lambda name: (_ for _ in ()).throw(RuntimeError("internal detail")))
+    try:
+        update_local_ai_profile(ModelProfileUpdate(simulator_model="sim:4b", evaluator_model="judge:9b"), FakeDb())
+    except HTTPException as exc:
+        assert exc.status_code == 503
+        assert "internal detail" not in exc.detail
+    else:
+        raise AssertionError("Role save must fail when the smoke test cannot load a model")
