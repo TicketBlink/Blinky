@@ -11,7 +11,7 @@
     },
     "devUrl": "http://localhost:3000",
     "beforeBuildCommand": {
-      "script": "npm run build:web",
+      "script": "npm run build:web && node scripts/prepare-desktop-frontend.mjs",
       "cwd": "../.."
     },
     "frontendDist": "../web/out"
@@ -29,7 +29,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' asset: data: blob:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:*"
+      "csp": null
     }
   },
   "bundle": {
