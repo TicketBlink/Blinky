@@ -6,6 +6,7 @@ const navigation = [
   ["Reports", "Reports & insights", "#", false],
   ["Integrations", "Integrations", "#", false],
   ["Setup", "First-launch setup", "/onboarding", false],
+  ["Models", "Model management", "/models", false],
   ["Settings", "Settings", "/settings", false],
 ] as const;
 
