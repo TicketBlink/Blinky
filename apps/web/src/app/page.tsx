@@ -2,7 +2,7 @@ const navigation = [
   ["Overview", "Overview", "/", true],
   ["Knowledge", "Knowledge library", "/knowledge", false],
   ["Simulations", "Simulation lab", "#", false],
-  ["Scenarios", "Test scenarios", "#", false],
+  ["Scenarios", "Test scenarios", "/scenarios", false],
   ["Reports", "Reports & insights", "#", false],
   ["Integrations", "Integrations", "#", false],
   ["Settings", "Settings", "#", false],
