@@ -28,7 +28,7 @@ The desktop launcher must create the parent directory for the SQLite file before
 
 1. Finish desktop-safe API startup and local-only security controls.
 2. Confirm all Alembic migrations run on SQLite and PostgreSQL.
-3. Configure the Next.js app for a static desktop build and verify all routes work without a Next.js server.
+3. Build the Next.js app as static assets (`apps/web/out`) and verify all routes work without a Next.js server.
 4. Bundle the FastAPI API as a platform-specific executable sidecar.
 5. Add the Tauri shell, controlled sidecar lifecycle, app-data paths, and installer configuration.
 6. Build and manually test macOS and Windows installers on their native operating systems.
