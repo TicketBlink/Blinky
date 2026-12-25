@@ -64,11 +64,7 @@ fn allocate_loopback_port() -> Result<u16, String> {
 
 fn sqlite_url(path: &std::path::Path) -> String {
     let path = path.to_string_lossy().replace('\\', "/");
-    if path.starts_with('/') {
-        format!("sqlite:///{path}")
-    } else {
-        format!("sqlite:///{path}")
-    }
+    format!("sqlite:///{path}")
 }
 
 fn sidecar_executable(resource_dir: &std::path::Path) -> PathBuf {
@@ -90,7 +86,7 @@ fn wait_for_api(child: &mut Child, port: u16, token: &str) -> Result<(), String>
                 "tauri://localhost"
             };
             let request = format!(
-                "GET /health HTTP/1.1\\r\\nHost: 127.0.0.1:{port}\\r\\nOrigin: {origin}\\r\\nX-Blinky-Desktop-Token: {token}\\r\\nConnection: close\\r\\n\\r\\n"
+                "GET /health HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: {origin}\r\nX-Blinky-Desktop-Token: {token}\r\nConnection: close\r\n\r\n"
             );
             let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
             if stream.write_all(request.as_bytes()).is_ok() {
@@ -133,7 +129,7 @@ fn start_runtime(app: &tauri::App) -> Result<DesktopRuntime, Box<dyn std::error:
     }
 
     let database_path = app_data.join("blinky.sqlite3");
-    let port = allocate_loopback_port()?;
+    let port = allocate_loopback_port().map_err(std::io::Error::other)?;
     let token = new_token();
     let api = ApiConfig { port, token: token.clone() };
 
