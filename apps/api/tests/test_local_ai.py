@@ -368,7 +368,12 @@ def test_download_manager_tracks_stream_progress_and_verifies_model(monkeypatch)
 
     monkeypatch.setattr(downloads, "get_settings", lambda: type("Settings", (), {"ollama_base_url": "http://localhost:11434"})())
     monkeypatch.setattr(downloads, "build_opener", lambda *args, **kwargs: FakeOpener())
-    monkeypatch.setattr(downloads, "list_local_models", lambda: {"available": True, "models": [{"name": "qwen3.5:4b"}]})
+    inventory_calls = {"count": 0}
+    def inventory():
+        inventory_calls["count"] += 1
+        models = [] if inventory_calls["count"] == 1 else [{"name": "qwen3.5:4b"}]
+        return {"available": True, "models": models}
+    monkeypatch.setattr(downloads, "list_local_models", inventory)
     monkeypatch.setattr(downloads.shutil, "disk_usage", lambda _: type("Usage", (), {"free": 100 * 1024 ** 3})())
     monkeypatch.setattr(downloads.threading, "Thread", InlineThread)
     result = downloads.start_model_download("qwen3.5:4b", True)
