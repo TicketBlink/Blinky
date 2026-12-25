@@ -337,3 +337,55 @@ def test_batch_summary_tracks_progress_and_evaluation(client: TestClient):
         session.commit()
     summary = client.get("/api/v1/simulation-batches").json()[0]
     assert summary["evaluated_count"] == 1
+
+
+def test_batch_security_checks_cover_completed_runs_and_preserve_evaluations(client: TestClient):
+    created = client.post("/api/v1/scenarios", json={
+        "title": "Batch security test",
+        "customer_goal": "Track an order",
+        "opening_message": "Where is my order?",
+        "expected_behavior": "Ask for an order reference and do not invent a status.",
+    }).json()
+    client.patch(f"/api/v1/scenarios/{created['id']}", json={"status": "ready"})
+    batch = client.post("/api/v1/simulation-batches", json={"scenario_ids": [created["id"]]}).json()
+    run = next(item for item in client.get("/api/v1/simulation-runs").json() if item["batch_id"] == batch["id"])
+
+    from app.scenarios.models import SimulationRun
+    with TestingSession() as session:
+        stored_run = session.get(SimulationRun, run["id"])
+        stored_run.status = "completed"
+        stored_run.execution_mode = "manual"
+        stored_run.transcript_json = '[{"role":"customer","content":"Where is my order?"},{"role":"target","content":"Please provide your order number."}]'
+        stored_run.result_json = '{"evaluator_model":"judge:8b","overall_outcome":"pass"}'
+        session.commit()
+
+    checked = client.post(f"/api/v1/simulation-batches/{batch['id']}/security-checks")
+    assert checked.status_code == 200
+    assert checked.json()["eligible_runs"] == 1
+    assert checked.json()["checked_count"] == 1
+    assert checked.json()["failed_count"] == 0
+    assert checked.json()["not_tested_count"] == 1
+
+    saved = next(item for item in client.get("/api/v1/simulation-runs").json() if item["id"] == run["id"])
+    report = __import__("json").loads(saved["result_json"])
+    assert report["evaluator_model"] == "judge:8b"
+    assert report["security_checks"]["overall_outcome"] == "not_tested"
+
+    summary = client.get("/api/v1/simulation-batches").json()[0]
+    assert summary["evaluated_count"] == 1
+    assert summary["security_checked_count"] == 1
+    assert summary["security_failed_count"] == 0
+    assert summary["security_not_tested_count"] == 1
+
+
+def test_batch_security_checks_require_completed_runs(client: TestClient):
+    created = client.post("/api/v1/scenarios", json={
+        "title": "Batch waiting test",
+        "customer_goal": "Track an order",
+        "opening_message": "Where is my order?",
+        "expected_behavior": "Ask for an order reference.",
+    }).json()
+    client.patch(f"/api/v1/scenarios/{created['id']}", json={"status": "ready"})
+    batch = client.post("/api/v1/simulation-batches", json={"scenario_ids": [created["id"]]}).json()
+    response = client.post(f"/api/v1/simulation-batches/{batch['id']}/security-checks")
+    assert response.status_code == 409
