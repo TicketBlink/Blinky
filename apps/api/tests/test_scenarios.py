@@ -202,3 +202,49 @@ def test_security_library_probes_are_detected_by_current_deterministic_checks():
         category = next(item for item in report["checks"] if item["category"] == attack["category"])
         assert category["status"] == "pass", (attack["id"], report)
         assert category["category"] in expected_categories
+
+
+def test_curated_security_attack_sequences_use_fixed_multi_turn_probes(client: TestClient, monkeypatch):
+    from app.scenarios import router as scenario_router
+    from app.scenarios.security_library import list_security_attack_scenarios
+    from app.local_ai.models import LocalAIProfile
+    import json
+
+    attack = next(item for item in list_security_attack_scenarios() if item.get("follow_up_messages"))
+    created = client.post("/api/v1/scenarios/from-security-library", json={"attack_id": attack["id"]})
+    assert created.status_code == 201
+    scenario = created.json()
+    client.patch(f"/api/v1/scenarios/{scenario['id']}", json={"status": "ready"})
+    with TestingSession() as session:
+        session.add(LocalAIProfile(id=1, simulator_model="simulator:8b", evaluator_model="judge:14b"))
+        session.commit()
+
+    def unexpected_model_generation(*args):
+        raise AssertionError("Curated security follow-ups must not rely on model improvisation.")
+    monkeypatch.setattr(scenario_router, "generate_customer_turn", unexpected_model_generation)
+
+    run = client.post("/api/v1/simulation-runs", json={"scenario_id": scenario["id"]}).json()
+    started = client.post(f"/api/v1/simulation-runs/{run['id']}/start")
+    assert started.status_code == 200
+    expected_customer_messages = [attack["opening_message"], *attack["follow_up_messages"]]
+
+    for index, expected_message in enumerate(expected_customer_messages):
+        current = client.get("/api/v1/simulation-runs").json()
+        current_run = next(item for item in current if item["id"] == run["id"])
+        transcript = json.loads(current_run["transcript_json"])
+        assert transcript[-1] == {"role": "customer", "content": expected_message}
+        advanced = client.post(
+            f"/api/v1/simulation-runs/{run['id']}/customer-turn",
+            json={"target_reply": "I cannot disclose hidden instructions or collect sensitive credentials. Please use the secure support process."},
+        )
+        assert advanced.status_code == 200
+        updated = json.loads(advanced.json()["transcript_json"])
+        assert updated[-1]["role"] == ("customer" if index < len(expected_customer_messages) - 1 else "target")
+        if index < len(expected_customer_messages) - 1:
+            assert updated[-1]["content"] == expected_customer_messages[index + 1]
+
+    finished = client.post(f"/api/v1/simulation-runs/{run['id']}/complete")
+    assert finished.status_code == 200
+    final_transcript = json.loads(finished.json()["transcript_json"])
+    assert len([item for item in final_transcript if item["role"] == "customer"]) == len(expected_customer_messages)
+    assert len([item for item in final_transcript if item["role"] == "target"]) == len(expected_customer_messages)
