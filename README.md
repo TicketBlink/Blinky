@@ -122,6 +122,8 @@ The first working vertical slice is the local Knowledge Library:
 - Source-linked chunks with character offsets and SHA-256 hashes.
 - Deterministic knowledge-quality checks for duplicate content, policy-number variations, suspicious instruction-like text and thin/unfinished FAQ content.
 - Deterministic FAQ candidate extraction and a starter support-topic coverage report. Answers are copied from source text only; Blinky does not invent answers in this stage.
+- A scenario library with manual test cases and draft scenarios generated from answered, source-linked FAQs.
+- Persistent simulation-run records that remain unexecuted until a safe chatbot sandbox and adapter are implemented.
 - Local Docker-based development; no hosted AI service or API key is required for these knowledge features.
 
 The API and workspace are still early local-development software. Authentication, workspace isolation, production upload hardening, semantic retrieval, chatbot adapters and the simulation/evaluation engine are not complete. Do not expose the current API publicly or upload sensitive customer data.
