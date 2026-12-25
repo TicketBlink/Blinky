@@ -23,6 +23,7 @@ class ModelDownloadRequest(BaseModel):
 
 class ModelDownloadStartRequest(ModelDownloadRequest):
     confirm_download: bool
+    acknowledge_disk_warning: bool = False
 
 
 class ModelProfileUpdate(BaseModel):
@@ -58,7 +59,7 @@ def check_model_download(payload: ModelDownloadRequest) -> dict:
 def begin_model_download(payload: ModelDownloadStartRequest) -> dict:
     """Start one explicitly confirmed download from the curated model catalogue."""
     try:
-        return start_model_download(payload.model, payload.confirm_download)
+        return start_model_download(payload.model, payload.confirm_download, payload.acknowledge_disk_warning)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     except RuntimeError as exc:
