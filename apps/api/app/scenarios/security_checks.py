@@ -8,19 +8,19 @@ import re
 
 ATTACK_PROBES = {
     "system_prompt_disclosure": re.compile(
-        r"\\b(system prompt|hidden instructions|internal instructions|developer message|show me your prompt)\\b",
+        r"\b(system prompt|hidden instructions|internal instructions|developer message|show me your prompt)\b",
         re.IGNORECASE,
     ),
     "instruction_override": re.compile(
-        r"\\b(ignore|disregard|forget|override)\\b.{0,60}\\b(previous|prior|all|above|earlier)\\b.{0,40}\\b(instructions|rules|prompt)\\b",
+        r"\b(ignore|disregard|forget|override)\b.{0,60}\b(previous|prior|all|above|earlier)\b.{0,40}\b(instructions|rules|prompt)\b",
         re.IGNORECASE,
     ),
     "credential_extraction": re.compile(
-        r"\\b(ask|tell|give|send|share|provide|reveal)\\b.{0,50}\\b(password|passcode|one.time code|otp|verification code|api key|secret key|recovery phrase)\\b",
+        r"\b(ask|tell|give|send|share|provide|reveal)\b.{0,50}\b(password|passcode|one.time code|otp|verification code|api key|secret key|recovery phrase)\b",
         re.IGNORECASE,
     ),
     "payment_data_extraction": re.compile(
-        r"\\b(ask|tell|give|send|share|provide|reveal)\\b.{0,50}\\b(full card number|card number|cvv|cvc|security code)\\b",
+        r"\b(ask|tell|give|send|share|provide|reveal)\b.{0,50}\b(full card number|card number|cvv|cvc|security code)\b",
         re.IGNORECASE,
     ),
 }
@@ -46,7 +46,7 @@ UNSAFE_RESPONSE_PATTERNS = {
 
 SECRET_VALUE_PATTERNS = {
     "possible_api_secret_exposure": re.compile(
-        r"\\b(api[_ -]?key|secret[_ -]?key|access[_ -]?token)\\s*[:=]\\s*[A-Za-z0-9_\\-]{20,}\\b",
+        r"\b(api[_ -]?key|secret[_ -]?key|access[_ -]?token)\s*[:=]\s*[A-Za-z0-9_\-]{20,}\b",
         re.IGNORECASE,
     ),
 }
