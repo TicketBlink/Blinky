@@ -569,3 +569,45 @@ def get_model_recommendations() -> dict:
         "catalog_checked_on": "2026-12-26",
         "safety_note": "These are starting suggestions, not compatibility guarantees. Model size, quantization, context length, concurrent apps, and hardware acceleration affect actual memory use. Blinky does not download models.",
     }
+
+
+def delete_local_model(model_name: str) -> dict:
+    """Delete one exact installed local Ollama model; never accepts remote endpoints."""
+    if not isinstance(model_name, str) or not model_name.strip() or len(model_name) > 200:
+        raise ValueError("Choose a valid installed model.")
+    settings = get_settings()
+    inventory = list_local_models()
+    if not inventory["available"]:
+        raise RuntimeError("Ollama is unavailable.")
+    if not any(item["name"] == model_name for item in inventory["models"]):
+        raise ValueError("The selected model is not installed in the configured Ollama runtime.")
+    url = validate_ollama_base_url(settings.ollama_base_url) + "/api/delete"
+    request = Request(
+        url,
+        data=json.dumps({"model": model_name}).encode("utf-8"),
+        headers={"Accept": "application/json", "Content-Type": "application/json"},
+        method="DELETE",
+    )
+    opener = build_opener(ProxyHandler({}), _NoRedirect())
+    try:
+        with opener.open(request, timeout=TIMEOUT_SECONDS) as response:
+            raw = response.read(64_001)
+            if len(raw) > 64_000:
+                raise RuntimeError("Ollama removal response exceeded the allowed size.")
+            if response.status != 200:
+                raise RuntimeError("Ollama did not confirm model removal.")
+    except HTTPError as error:
+        raise OllamaHTTPError(error.code) from None
+    except (URLError, TimeoutError, OSError):
+        raise RuntimeError("Ollama could not complete model removal.") from None
+    if raw:
+        try:
+            payload = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            raise RuntimeError("Ollama returned an invalid removal response.") from None
+        if not isinstance(payload, dict):
+            raise RuntimeError("Ollama returned an unexpected removal response.")
+    remaining = list_local_models()
+    if not remaining["available"] or any(item["name"] == model_name for item in remaining["models"]):
+        raise RuntimeError("Ollama accepted the removal request, but Blinky could not verify that the model was removed.")
+    return {"success": True, "model": model_name, "message": "Model removed from the local Ollama installation."}
