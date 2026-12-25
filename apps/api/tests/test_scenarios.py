@@ -300,8 +300,7 @@ def test_batch_creation_is_atomic_bounded_and_only_accepts_ready_scenarios(clien
     assert listed.json()[0]["queued_count"] == 2
 
 
-def test_batch_summary_tracks_progress_and_evaluation(client: TestClient, monkeypatch):
-    from app.scenarios import router as scenario_router
+def test_batch_summary_tracks_progress_and_evaluation(client: TestClient):
 
     created = client.post("/api/v1/scenarios", json={
         "title": "Batch progress test",
@@ -313,8 +312,21 @@ def test_batch_summary_tracks_progress_and_evaluation(client: TestClient, monkey
     batch = client.post("/api/v1/simulation-batches", json={"scenario_ids": [created["id"]]}).json()
     run = next(item for item in client.get("/api/v1/simulation-runs").json() if item["batch_id"] == batch["id"])
 
-    started = client.post(f"/api/v1/simulation-runs/{run['id']}/start")
-    assert started.status_code == 409  # No simulator profile configured; queue remains safely untouched.
+    from app.scenarios.models import SimulationRun
+    with TestingSession() as session:
+        stored_run = session.get(SimulationRun, run["id"])
+        stored_run.status = "in_progress"
+        stored_run.execution_mode = "manual"
+        session.commit()
     summary = client.get("/api/v1/simulation-batches").json()[0]
-    assert summary["queued_count"] == 1
-    assert summary["in_progress_count"] == 0
+    assert summary["queued_count"] == 0
+    assert summary["in_progress_count"] == 1
+
+    with TestingSession() as session:
+        stored_run = session.get(SimulationRun, run["id"])
+        stored_run.status = "completed"
+        stored_run.result_json = '{"overall_outcome":"pass"}'
+        session.commit()
+    summary = client.get("/api/v1/simulation-batches").json()[0]
+    assert summary["completed_count"] == 1
+    assert summary["evaluated_count"] == 1
