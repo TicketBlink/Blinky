@@ -91,6 +91,7 @@ export default function OnboardingPage() {
       try {
         const response = await apiFetch(`/api/v1/local-ai/downloads/${encodeURIComponent(downloadJob.id)}`, { cache: "no-store" });
         if (response.ok && active) setDownloadJob(await response.json() as ModelDownloadJob);
+        else if (response.status === 404 && active) setDownloadJob(current => current ? { ...current, status: "failed", message: "Download status was lost because the local Blinky API restarted. Check installed models and retry if needed." } : current);
       } catch { /* A later poll can recover from a temporary local connection issue. */ }
     };
     const timer = window.setInterval(() => { void poll(); }, 1200);
