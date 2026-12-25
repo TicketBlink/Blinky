@@ -461,7 +461,7 @@ def get_device_diagnostics() -> dict:
             status.length = ctypes.sizeof(MemoryStatus)
             if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
                 memory_bytes = int(status.total_phys)
-        except (AttributeError, OSError, TypeError):
+        except (AttributeError, OSError, TypeError, ctypes.ArgumentError):
             memory_bytes = None
     else:
         try:
@@ -472,17 +472,18 @@ def get_device_diagnostics() -> dict:
         except (AttributeError, OSError, ValueError):
             memory_bytes = None
 
-    memory_gb = round(memory_bytes / (1024 ** 3), 1) if memory_bytes else None
-    if memory_gb is None:
+    memory_gb_exact = memory_bytes / (1024 ** 3) if memory_bytes else None
+    memory_gb = round(memory_gb_exact, 1) if memory_gb_exact is not None else None
+    if memory_gb_exact is None:
         tier = "unknown"
         recommendation = "Memory could not be detected. Start with a small quantized model and verify it using the model smoke test."
-    elif memory_gb < 8:
+    elif memory_gb_exact < 8:
         tier = "limited"
         recommendation = "This device has limited system memory for local language models. A small 1B–3B quantized model may work, but larger models are not recommended."
-    elif memory_gb < 16:
+    elif memory_gb_exact < 16:
         tier = "entry"
         recommendation = "Start with a 3B–8B quantized model. Close memory-heavy apps and run the smoke test before using it for long simulations."
-    elif memory_gb < 32:
+    elif memory_gb_exact < 32:
         tier = "standard"
         recommendation = "Start with a 7B–14B quantized model. Actual performance depends on available memory, quantization, context length, and GPU support."
     else:
