@@ -1,10 +1,13 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 
-from app.core.config import get_settings
 from app.api.v1.router import api_router
+from app.core.config import get_settings
+from app.db.session import engine
 
 
 @asynccontextmanager
@@ -40,5 +43,9 @@ async def health() -> dict[str, str]:
 
 @app.get("/ready", tags=["operations"])
 async def ready() -> dict[str, str]:
-    # Database dependency checks will be added with the first persisted feature.
-    return {"status": "ready", "database": "not_checked"}
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+    except SQLAlchemyError:
+        raise HTTPException(status_code=503, detail="Database is not ready.") from None
+    return {"status": "ready", "database": "ok"}
