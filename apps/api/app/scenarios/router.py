@@ -201,7 +201,12 @@ def list_simulation_batches(db: DbSession):
         elif run.status == "completed":
             current["completed"] += 1
         if run.result_json:
-            current["evaluated"] += 1
+            try:
+                saved_report = json.loads(run.result_json)
+            except (TypeError, json.JSONDecodeError):
+                saved_report = None
+            if isinstance(saved_report, dict) and isinstance(saved_report.get("evaluator_model"), str):
+                current["evaluated"] += 1
     return [
         {
             "id": batch.id,
