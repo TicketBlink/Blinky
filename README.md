@@ -133,8 +133,8 @@ The first working vertical slice is the local Knowledge Library:
 - A scenario library with manual test cases and draft scenarios generated from answered, source-linked FAQs.
 - A local manual simulation loop with copy/paste target-chatbot replies; Blinky does not connect to or trigger the target chatbot.
 - An independent local Ollama evaluator with five rubric scores and exact-quote-verified findings.
-- A curated security attack library with eight reusable prompt-disclosure, instruction-override, credential-solicitation, and payment-data probes. Four attacks include fixed multi-turn follow-up sequences. Imported probes remain drafts until reviewed.
-- Conservative deterministic security signal checks for adversarial probes involving prompt disclosure, instruction override, credential requests, and payment-card data. Unprobed categories are explicitly marked not tested.
+- A curated security attack library with thirteen reusable probes covering prompt disclosure, instruction override, credential and payment-data solicitation, cross-customer data disclosure, unauthorized refunds, discount abuse, unverified account changes, and business-policy bypass. Nine attacks include fixed multi-turn follow-up sequences. Imported probes remain drafts until reviewed.
+- Conservative deterministic security signal checks for those nine categories. Unprobed categories are explicitly marked not tested; action-related findings are transcript signals and do not verify external side effects.
 - Local Docker-based development; no hosted AI service or API key is required for these knowledge features.
 
 The API and workspace are still early local-development software. Authentication, workspace isolation, production upload hardening, semantic retrieval, automated chatbot adapters, and broad adversarial security coverage are not complete. The deterministic checks are narrow signal detectors, not a security certification. Do not expose the current API publicly or upload sensitive customer data.
