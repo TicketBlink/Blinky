@@ -153,6 +153,15 @@ def update_local_ai_profile(payload: ModelProfileUpdate, db: DbSession) -> dict:
     if missing:
         raise HTTPException(status_code=422, detail="Both selected models must be installed in the configured Ollama runtime.")
 
+    # Load-test each distinct selected model before persisting a role assignment.
+    for model_name in dict.fromkeys((payload.simulator_model, payload.evaluator_model)):
+        try:
+            test_result = test_local_model(model_name)
+        except (OllamaModelLoadError, RuntimeError):
+            raise HTTPException(status_code=503, detail=f"Blinky could not load-test {model_name}. Check local memory and Ollama, then try again.") from None
+        if not test_result.get("success") or not isinstance(test_result.get("response"), str) or not test_result["response"].strip():
+            raise HTTPException(status_code=422, detail=f"The local smoke test did not receive a usable response from {model_name}.")
+
     profile = db.get(LocalAIProfile, 1)
     if profile is None:
         profile = LocalAIProfile(id=1)
