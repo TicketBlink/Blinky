@@ -18,3 +18,6 @@ This is an early local-development feature, not a production-secured deployment.
 
 
 - Chunk preparation: chunks are generated locally from extracted text with fixed size and overlap limits. Each chunk retains its source document ID and character offsets; a SHA-256 hash is recorded for integrity and later duplicate analysis. Chunk reads are currently local-development endpoints and inherit the knowledge API's lack of authentication.
+
+
+- Knowledge quality checks run locally using deterministic patterns. They flag suspicious instruction-like phrases as untrusted content; they do not execute or follow document instructions. Duplicate, possible policy conflict, thin-content, and unanswered-question results are advisory and require human review.

@@ -146,3 +146,18 @@ def test_failed_extraction_creates_no_chunks(client: TestClient) -> None:
     chunks = client.get(f"/api/v1/knowledge/documents/{document_id}/chunks")
     assert chunks.status_code == 200
     assert chunks.json() == []
+
+
+def test_quality_report_endpoint_returns_local_analysis(client: TestClient) -> None:
+    uploaded = client.post(
+        "/api/v1/knowledge/documents",
+        files={"file": ("short.txt", b"tiny", "text/plain")},
+    )
+    assert uploaded.status_code == 201
+
+    response = client.get("/api/v1/knowledge/documents/quality-report")
+    assert response.status_code == 200
+    report = response.json()
+    assert report["document_count"] == 1
+    assert report["analysis_mode"] == "deterministic_local_checks"
+    assert any(item["type"] == "thin_content" for item in report["findings"])

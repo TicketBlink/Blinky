@@ -68,3 +68,10 @@ The library accepts PDF, DOCX, TXT, Markdown and CSV files, stores them locally,
 ## Knowledge chunk preparation
 
 After successful extraction, Blinky deterministically splits each document into overlapping text chunks (up to 1,200 characters with a 150-character overlap). Each chunk stores its document ID, stable position within that document, source character offsets, and SHA-256 content hash. Use `GET /api/v1/knowledge/documents/{document_id}/chunks` to inspect the prepared chunks. Failed extractions do not create chunks. This stage does not create embeddings or perform semantic search.
+
+
+## Knowledge quality review
+
+Use `GET /api/v1/knowledge/documents/quality-report` or the **Analyze quality** action in the Knowledge Library. The first-pass report runs locally without an AI model and checks for identical chunks across sources, numeric variations in similarly worded policy statements, instruction-like text, very short extracted sources, and FAQ-like questions without substantial following text. Findings include source document IDs and short evidence excerpts.
+
+These are review candidates, not authoritative conclusions. The analyzer can miss subtle conflicts and can flag harmless wording. A clean report does not prove that the knowledge is complete, correct, or safe. Review all warnings manually.
