@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 type LocalModel = { name: string; size_bytes: number | null; modified_at: string | null; digest: string | null };
 type RuntimeResult = { available: boolean; runtime: string; models: LocalModel[]; message: string };
 type ModelTest = { success: boolean; model: string; response: string; duration_ms: number; expected_text: string; matched: boolean };
+type ModelProfile = { simulator_model: string | null; evaluator_model: string | null };
 const API = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000";
 
 function formatBytes(value: number | null) {
@@ -19,18 +20,38 @@ export default function SettingsPage() {
   const [error, setError] = useState("");
   const [testing, setTesting] = useState("");
   const [testResult, setTestResult] = useState<ModelTest | null>(null);
+  const [simulatorModel, setSimulatorModel] = useState("");
+  const [evaluatorModel, setEvaluatorModel] = useState("");
+  const [savingRoles, setSavingRoles] = useState(false);
+  const [roleNotice, setRoleNotice] = useState("");
 
   async function refresh() {
     setBusy(true); setError("");
     try {
-      const response = await fetch(API + "/api/v1/local-ai/models", { cache: "no-store" });
-      if (!response.ok) throw new Error("The local API could not check the AI runtime.");
-      setResult(await response.json() as RuntimeResult);
+      const [modelsResponse, profileResponse] = await Promise.all([
+        fetch(API + "/api/v1/local-ai/models", { cache: "no-store" }),
+        fetch(API + "/api/v1/local-ai/profile", { cache: "no-store" }),
+      ]);
+      if (!modelsResponse.ok || !profileResponse.ok) throw new Error("Could not load local AI settings. Make sure the latest database migrations are applied.");
+      const models = await modelsResponse.json() as RuntimeResult;
+      const profile = await profileResponse.json() as ModelProfile;
+      setResult(models); setSimulatorModel(profile.simulator_model ?? ""); setEvaluatorModel(profile.evaluator_model ?? "");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not check the local AI runtime.");
     } finally { setBusy(false); }
   }
   useEffect(() => { void refresh(); }, []);
+
+  async function saveRoles() {
+    setSavingRoles(true); setError(""); setRoleNotice("");
+    try {
+      const response = await fetch(API + "/api/v1/local-ai/profile", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ simulator_model: simulatorModel, evaluator_model: evaluatorModel }) });
+      const data = await response.json() as ModelProfile | { detail?: string };
+      if (!response.ok) throw new Error("detail" in data ? data.detail ?? "Could not save model roles." : "Could not save model roles.");
+      setRoleNotice("Simulator and evaluator model roles saved locally.");
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not save model roles."); }
+    finally { setSavingRoles(false); }
+  }
 
   async function testModel(model: string) {
     setTesting(model); setError(""); setTestResult(null);
@@ -52,6 +73,7 @@ export default function SettingsPage() {
       <p>{result?.message ?? (busy ? "Checking the configured local Ollama address…" : "No runtime result.")}</p>
       <div className="scenario-expected"><b>Configured address:</b> http://localhost:11434 (or the approved local Docker hostname in your environment settings).</div>
     </section>
+    <section className="quality-panel"><div className="quality-heading"><div><h2>Model roles</h2><p>Choose separate local models for customer simulation and independent evaluation.</p></div></div><div className="scenario-form"><label>Customer simulator<select value={simulatorModel} onChange={e => setSimulatorModel(e.target.value)} disabled={!result?.available || savingRoles}><option value="">Select an installed model</option>{result?.models.map(model => <option key={model.name} value={model.name}>{model.name}</option>)}</select></label><label>Response evaluator<select value={evaluatorModel} onChange={e => setEvaluatorModel(e.target.value)} disabled={!result?.available || savingRoles}><option value="">Select an installed model</option>{result?.models.map(model => <option key={model.name} value={model.name}>{model.name}</option>)}</select></label><button className="upload-button" type="button" disabled={!simulatorModel || !evaluatorModel || savingRoles || !result?.available} onClick={() => void saveRoles()}>{savingRoles ? "Saving…" : "Save model roles"}</button></div>{simulatorModel && evaluatorModel && simulatorModel === evaluatorModel && <p className="knowledge-footnote">Both roles currently use the same model. A different evaluator model is recommended to reduce self-evaluation bias.</p>}{roleNotice && <p className="message success" role="status">{roleNotice}</p>}</section>
     <div className="library-toolbar"><div><h2>Installed models ({result?.models.length ?? 0})</h2><p>Models already present in your local Ollama installation.</p></div></div>
     <section className="document-list">
       {!busy && result?.models.length === 0 ? <div className="empty-state"><h3>No models detected</h3><p>Start Ollama and install a model locally. Blinky does not download models automatically.</p></div> : result?.models.map(model => <article className="scenario-row" key={model.digest ?? model.name}><div className="scenario-main"><strong>{model.name}</strong><p>{formatBytes(model.size_bytes)}</p><small>{model.modified_at ? "Updated " + new Date(model.modified_at).toLocaleString() : "Update date unavailable"}</small></div><button className="upload-button" type="button" disabled={testing !== ""} onClick={() => void testModel(model.name)}>{testing === model.name ? "Testing…" : "Test model"}</button></article>)}
