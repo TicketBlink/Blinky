@@ -10,6 +10,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.v1.router import api_router
 from app.core.config import get_settings
+from app.desktop_backup_router import router as desktop_backup_router
 from app.db.session import engine
 
 
@@ -89,6 +90,7 @@ async def protect_desktop_api(request: Request, call_next):
 
 
 app.include_router(api_router, prefix="/api/v1")
+app.include_router(desktop_backup_router, prefix="/api/v1")
 
 
 @app.get("/health", tags=["operations"])
