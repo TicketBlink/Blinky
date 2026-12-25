@@ -89,7 +89,7 @@ The runtime diagnostics distinguish:
 - **Detected, not responding:** the Ollama executable is on PATH, but its API did not respond. Open Ollama or start its server, then refresh.
 - **Not detected:** the API is unreachable and the executable was not found on PATH. Install/open Ollama, or restart Blinky if Ollama is already installed but its PATH was not inherited.
 
-If Ollama is running but no models appear, install a model through Ollama first. Blinky intentionally does not download multi-gigabyte model weights automatically. If a selected model disappears after configuration, refresh the model inventory and select an installed model again.
+If Ollama is running but no models appear, use the first-launch guide to review a recommended model and explicitly confirm its download, or install a model through Ollama yourself. Blinky never downloads model weights automatically. If a selected model disappears after configuration, refresh the model inventory and select an installed model again.
 
 
 ## Hardware-aware model recommendations
