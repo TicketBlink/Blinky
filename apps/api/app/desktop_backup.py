@@ -256,6 +256,8 @@ def apply_pending_restore(
     """Apply a validated restore before the desktop API opens its database."""
     if not pending_archive.exists() and not pending_archive.is_symlink():
         return False, False
+    if database_path.parent.is_symlink():
+        raise BackupError("The desktop app-data directory must not be a symbolic link.")
     app_data = database_path.parent.resolve()
     if (
         pending_archive.is_symlink()
@@ -268,6 +270,11 @@ def apply_pending_restore(
     sidecar_paths = [Path(f"{database_path}{suffix}") for suffix in ("-wal", "-shm", "-journal")]
     if any(path.is_symlink() or (path.exists() and not path.is_file()) for path in sidecar_paths):
         raise BackupError("SQLite journal and sidecar paths are unsafe.")
+
+    if database_path.exists() and not database_path.is_file():
+        raise BackupError("The desktop database path is not a regular file.")
+    if uploads_directory.exists() and not uploads_directory.is_dir():
+        raise BackupError("The desktop knowledge path is not a directory.")
 
     safety_backup_created = False
     with tempfile.TemporaryDirectory(prefix=".blinky-restore-", dir=app_data) as temporary_directory:
