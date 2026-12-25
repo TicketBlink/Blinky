@@ -4,9 +4,16 @@
   "version": "0.1.0",
   "identifier": "com.ticketblink.blinky",
   "build": {
-    "beforeDevCommand": "npm --prefix ../.. run dev:web",
+    "beforeDevCommand": {
+      "script": "npm run dev:web",
+      "cwd": "../..",
+      "wait": false
+    },
     "devUrl": "http://localhost:3000",
-    "beforeBuildCommand": "npm --prefix ../.. run build:web",
+    "beforeBuildCommand": {
+      "script": "npm run build:web",
+      "cwd": "../.."
+    },
     "frontendDist": "../web/out"
   },
   "app": {
