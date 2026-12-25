@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class KnowledgeDocumentRead(BaseModel):
@@ -20,3 +20,16 @@ class KnowledgeDocumentRead(BaseModel):
 class KnowledgeDocumentDetail(KnowledgeDocumentRead):
     extracted_text: str | None
     extraction_error: str | None
+
+
+class KnowledgeChunkRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    document_id: str
+    chunk_index: int
+    start_char: int
+    end_char: int
+    content: str
+    content_hash: str = Field(description="SHA-256 of the exact chunk text.")
+    created_at: datetime
