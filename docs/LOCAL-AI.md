@@ -1,6 +1,6 @@
 # Local AI runtime
 
-Blinky currently supports local Ollama discovery. The API reads the configured Ollama `/api/tags` endpoint to report whether the runtime is reachable and which models are already installed.
+Blinky currently supports local Ollama discovery and a bounded model smoke test. The API reads the configured Ollama `/api/tags` endpoint to report whether the runtime is reachable and which models are already installed.
 
 ## Configure
 
@@ -10,14 +10,15 @@ The default endpoint is `http://localhost:11434`. For Docker-based development, 
 OLLAMA_BASE_URL=http://host.docker.internal:11434
 ```
 
-Only plain HTTP on explicitly approved local hostnames is accepted. Remote hostnames, embedded credentials, URL paths, query strings, and fragments are rejected. The request has a short timeout, does not follow redirects, and reads at most 1 MB.
+Only plain HTTP on explicitly approved local hostnames is accepted. Remote hostnames, embedded credentials, URL paths, query strings, and fragments are rejected. Requests have strict time and response-size limits and do not follow redirects.
 
-## Endpoint
+## Endpoints
 
 - `GET /api/v1/local-ai/models` — returns runtime availability and normalized installed-model metadata.
+- `POST /api/v1/local-ai/test` — runs one fixed smoke-test prompt against a model that is already installed.
 
-This endpoint only discovers installed models. It does not download, start, or invoke a model and does not send prompts or documents to Ollama. A missing/unreachable runtime is reported as `available: false`, not as an API failure.
+The smoke test does not accept a caller-supplied prompt, download a model, invoke tools, or send documents or customer data. It limits generation to 24 tokens, requests non-streaming output, and asks Ollama to unload the model after the request. The API verifies that the selected model appears in the installed-model list before invoking it.
 
 ## Current limitations
 
-Model discovery is the first local-AI integration step. Model selection, prompt execution, customer simulation, evaluation, and run orchestration are not implemented yet. Keep the API bound to localhost; authentication and workspace isolation are still outstanding.
+This is a runtime connectivity test, not a customer simulation. Model selection for simulator/evaluator roles, target chatbot adapters, scenario execution, evaluation, and run orchestration are not implemented yet. Keep the API bound to localhost; authentication and workspace isolation are still outstanding.
