@@ -97,7 +97,9 @@ def test_apply_restore_preserves_previous_data_backup(tmp_path: Path) -> None:
     pending = tmp_path / "pending_restore.zip"
     pending.write_bytes(incoming.read_bytes())
 
-    assert apply_pending_restore(database, uploads, pending) is True
+    applied, safety_backup_created = apply_pending_restore(database, uploads, pending)
+    assert applied is True
+    assert safety_backup_created is True
     assert not pending.exists()
     assert not (uploads / current_name).exists()
     assert (uploads / incoming_name).read_bytes() == b"%PDF-1.7\nnew data"
