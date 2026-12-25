@@ -251,7 +251,7 @@ def apply_pending_restore(
     remove_pending: bool = True,
 ) -> tuple[bool, bool]:
     """Apply a validated restore before the desktop API opens its database."""
-    if not pending_archive.exists():
+    if not pending_archive.exists() and not pending_archive.is_symlink():
         return False, False
     app_data = database_path.parent.resolve()
     if (
