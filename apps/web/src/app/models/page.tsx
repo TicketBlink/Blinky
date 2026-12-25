@@ -74,8 +74,8 @@ export default function ModelsPage() {
       const response = await apiFetch("/api/v1/local-ai/models", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: model.name, confirm_delete: true }) });
       const data = await response.json() as { message?: string; detail?: string };
       if (!response.ok) throw new Error(data.detail ?? "Could not remove this model.");
-      setNotice(data.message ?? "Model removed.");
       await refresh();
+      setNotice(data.message ?? "Model removed.");
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not remove model."); }
     finally { setBusy(""); }
   }
