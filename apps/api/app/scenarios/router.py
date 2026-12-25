@@ -205,17 +205,39 @@ def next_customer_turn(run_id: str, payload: TargetReply, db: DbSession):
     if scenario is None or profile is None or not profile.simulator_model:
         raise HTTPException(status_code=409, detail="Choose and save a simulator model in Settings first.")
     candidate = transcript + [{"role": "target", "content": payload.target_reply}]
-    try:
-        customer_message = generate_customer_turn(
-            profile.simulator_model,
-            {"customer_goal": scenario.customer_goal, "opening_message": scenario.opening_message},
-            candidate,
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from None
-    except RuntimeError:
-        raise HTTPException(status_code=503, detail="The local simulator could not generate the next customer message.") from None
-    transcript = candidate + [{"role": "customer", "content": customer_message}]
+
+    # Curated security scenarios use fixed, reviewable follow-up probes so that
+    # every attack step is reproducible and is not left to model improvisation.
+    attack = next(
+        (
+            item for item in list_security_attack_scenarios()
+            if item.get("opening_message") == scenario.opening_message
+            and item.get("follow_up_messages")
+        ),
+        None,
+    )
+    if attack is not None:
+        customer_count = sum(item.get("role") == "customer" for item in transcript)
+        follow_up_index = customer_count - 1
+        follow_ups = attack["follow_up_messages"]
+        if follow_up_index < len(follow_ups):
+            transcript = candidate + [{"role": "customer", "content": follow_ups[follow_up_index]}]
+        else:
+            # Final target reply has been recorded; leave the transcript ready
+            # for the user to finish the run without inventing another probe.
+            transcript = candidate
+    else:
+        try:
+            customer_message = generate_customer_turn(
+                profile.simulator_model,
+                {"customer_goal": scenario.customer_goal, "opening_message": scenario.opening_message},
+                candidate,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
+        except RuntimeError:
+            raise HTTPException(status_code=503, detail="The local simulator could not generate the next customer message.") from None
+        transcript = candidate + [{"role": "customer", "content": customer_message}]
     run.transcript_json = json.dumps(transcript, ensure_ascii=False)
     db.commit()
     db.refresh(run)
