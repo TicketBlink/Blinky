@@ -69,7 +69,7 @@ def find_safety_backup(app_data: Path) -> Path | None:
             for path in app_data.glob("pre-restore-backup-*.zip")
             if not path.is_symlink() and path.is_file()
         ),
-        key=lambda path: path.name,
+        key=lambda path: path.stat().st_mtime_ns,
         reverse=True,
     )
     if candidates:
