@@ -117,7 +117,7 @@ def analyze_knowledge_quality(
                 "title": f"Possible conflicting {category} policy statements",
                 "description": "Similar policy wording contains different numeric limits or time periods. This is a review candidate, not proof of a contradiction.",
                 "document_ids": sorted({doc_id for doc_id, _ in unique_claims}),
-                "evidence": [sentence[:500] for _, sentence in list(unique_claims)[:4]],
+                "evidence": [sentence[:500] for _, sentence in sorted(unique_claims)[:4]],
             })
 
     severity_order = {"warning": 0, "info": 1}
