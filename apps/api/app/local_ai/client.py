@@ -1,4 +1,5 @@
 import json
+import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -6,7 +7,10 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from app.core.config import get_settings
 
 MAX_RESPONSE_BYTES = 1_000_000
+MAX_GENERATION_RESPONSE_BYTES = 256_000
 TIMEOUT_SECONDS = 2.5
+GENERATION_TIMEOUT_SECONDS = 30
+SMOKE_TEST_PROMPT = "Reply with exactly this text and nothing else: BLINKY_LOCAL_MODEL_OK"
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -38,22 +42,33 @@ def validate_ollama_base_url(value: str) -> str:
     return value.rstrip("/")
 
 
-def _request_tags(base_url: str) -> dict:
-    url = validate_ollama_base_url(base_url) + "/api/tags"
-    request = Request(url, headers={"Accept": "application/json"}, method="GET")
+def _request_json(base_url: str, path: str, payload: dict | None = None, timeout: int = TIMEOUT_SECONDS, limit: int = MAX_RESPONSE_BYTES) -> dict:
+    url = validate_ollama_base_url(base_url) + path
+    body = json.dumps(payload).encode("utf-8") if payload is not None else None
+    headers = {"Accept": "application/json"}
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+    request = Request(url, data=body, headers=headers, method="POST" if body is not None else "GET")
     opener = build_opener(_NoRedirect())
     try:
-        with opener.open(request, timeout=TIMEOUT_SECONDS) as response:
-            raw = response.read(MAX_RESPONSE_BYTES + 1)
+        with opener.open(request, timeout=timeout) as response:
+            raw = response.read(limit + 1)
     except (HTTPError, URLError, TimeoutError, OSError):
         raise RuntimeError("Ollama is unavailable or did not respond safely.") from None
-    if len(raw) > MAX_RESPONSE_BYTES:
+    if len(raw) > limit:
         raise RuntimeError("Ollama response exceeded the allowed size.")
     try:
-        payload = json.loads(raw.decode("utf-8"))
+        result = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):
         raise RuntimeError("Ollama returned an invalid response.") from None
-    if not isinstance(payload, dict) or not isinstance(payload.get("models", []), list):
+    if not isinstance(result, dict):
+        raise RuntimeError("Ollama returned an unexpected response.")
+    return result
+
+
+def _request_tags(base_url: str) -> dict:
+    payload = _request_json(base_url, "/api/tags")
+    if not isinstance(payload.get("models", []), list):
         raise RuntimeError("Ollama returned an unexpected model-list format.")
     return payload
 
@@ -82,7 +97,7 @@ def list_local_models() -> dict:
         digest = item.get("digest")
         models.append({
             "name": name,
-            "size_bytes": size if isinstance(size, int) and size >= 0 else None,
+            "size_bytes": size if isinstance(size, int) and not isinstance(size, bool) and size >= 0 else None,
             "modified_at": modified_at if isinstance(modified_at, str) else None,
             "digest": digest if isinstance(digest, str) and len(digest) <= 128 else None,
         })
@@ -91,4 +106,42 @@ def list_local_models() -> dict:
         "runtime": "ollama",
         "models": models,
         "message": "Connected to the configured local Ollama runtime.",
+    }
+
+
+def test_local_model(model_name: str) -> dict:
+    """Run one fixed, bounded smoke-test prompt against an already-installed local model."""
+    if not isinstance(model_name, str) or not model_name.strip() or len(model_name) > 200:
+        raise ValueError("Choose a valid installed model.")
+    settings = get_settings()
+    inventory = list_local_models()
+    if not inventory["available"]:
+        raise RuntimeError("Ollama is unavailable.")
+    if not any(model["name"] == model_name for model in inventory["models"]):
+        raise ValueError("The selected model is not installed in the configured Ollama runtime.")
+
+    started = time.perf_counter()
+    payload = _request_json(
+        settings.ollama_base_url,
+        "/api/generate",
+        {
+            "model": model_name,
+            "prompt": SMOKE_TEST_PROMPT,
+            "stream": False,
+            "keep_alive": "0",
+            "options": {"temperature": 0, "num_predict": 24},
+        },
+        timeout=GENERATION_TIMEOUT_SECONDS,
+        limit=MAX_GENERATION_RESPONSE_BYTES,
+    )
+    output = payload.get("response")
+    if not isinstance(output, str):
+        raise RuntimeError("Ollama did not return generated text.")
+    return {
+        "success": True,
+        "model": model_name,
+        "response": output[:1000],
+        "duration_ms": round((time.perf_counter() - started) * 1000),
+        "expected_text": "BLINKY_LOCAL_MODEL_OK",
+        "matched": output.strip() == "BLINKY_LOCAL_MODEL_OK",
     }
