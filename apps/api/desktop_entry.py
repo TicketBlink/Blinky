@@ -7,6 +7,7 @@ and absolute uploads directory through the environment.
 import os
 import socket
 import sys
+import shutil
 from pathlib import Path
 
 import uvicorn
@@ -62,24 +63,56 @@ def run() -> None:
     port, uploads_path = prepare_desktop_runtime()
     database_url = make_url(get_settings().database_url)
     database_path = Path(database_url.database).expanduser()
+    pending_restore = database_path.parent / "pending_restore.zip"
     try:
-        apply_pending_restore(
+        restore_applied, safety_backup_created = apply_pending_restore(
             database_path,
             uploads_path,
-            database_path.parent / "pending_restore.zip",
+            pending_restore,
+            remove_pending=False,
         )
     except BackupError as error:
         raise RuntimeError(f"A pending desktop restore could not be applied: {error}") from error
 
-    root = resource_root()
-    alembic_config_path = root / "alembic.ini"
-    migrations_path = root / "migrations"
-    if not alembic_config_path.is_file() or not migrations_path.is_dir():
-        raise RuntimeError("Bundled database migration resources are missing.")
-
     migration_config = Config(str(alembic_config_path))
     migration_config.set_main_option("script_location", str(migrations_path))
-    command.upgrade(migration_config, "head")
+    try:
+        command.upgrade(migration_config, "head")
+    except Exception as migration_error:
+        safety_backup = database_path.parent / "pre-restore-backup.zip"
+        if not (restore_applied and safety_backup_created and safety_backup.is_file()):
+            raise
+        recovery_archive = database_path.parent / ".pre-restore-recovery.zip"
+        if recovery_archive.exists():
+            raise RuntimeError(
+                "Database migration failed and an earlier recovery archive already exists. "
+                "Keep the app-data folder and both backup files."
+            ) from migration_error
+        try:
+            shutil.copy2(safety_backup, recovery_archive)
+            apply_pending_restore(
+                database_path,
+                uploads_path,
+                recovery_archive,
+                remove_pending=False,
+            )
+            command.upgrade(migration_config, "head")
+            recovery_archive.unlink(missing_ok=True)
+            pending_restore.unlink(missing_ok=True)
+            print(
+                "The selected backup was incompatible with this version. "
+                "Blinky restored the previous local data instead.",
+                file=sys.stderr,
+                flush=True,
+            )
+        except Exception as recovery_error:
+            raise RuntimeError(
+                "The selected backup could not be migrated and automatic recovery did not finish. "
+                "Keep the app-data folder, pending restore ZIP, and recovery backup."
+            ) from recovery_error
+    else:
+        if restore_applied:
+            pending_restore.unlink(missing_ok=True)
 
     # Import the application only after migrations have completed successfully.
     from app.main import app
