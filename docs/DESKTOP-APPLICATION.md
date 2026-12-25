@@ -8,9 +8,9 @@ At startup the shell:
 
 1. Resolves the operating-system application-data directory.
 2. Creates an uploads directory there (POSIX permissions are restricted to the current user).
-3. Selects a currently unused loopback port and generates a fresh 256-bit random token.
+3. Generates a fresh 256-bit random token and asks the API child process to bind its own ephemeral loopback port.
 4. Starts the packaged API with desktop mode enabled, production environment, a file-backed SQLite URL, and absolute data paths.
-5. Waits for the API TCP listener before exposing the runtime configuration to the frontend through the `get_api_config` Tauri command.
+5. Reads the actual bound port from the child process startup pipe and verifies the API with an authenticated health request before exposing runtime configuration through the `get_api_config` Tauri command.
 6. Kills and waits for the API process on application exit.
 
 The frontend API client obtains the port and token only through the Tauri IPC command. The token is not written to the static frontend bundle or URL. The desktop WebView uses a restrictive Content Security Policy and the API binds to `127.0.0.1`.
@@ -55,8 +55,15 @@ The build produces the native platform's configured installer target (DMG on mac
 - The API sidecar and Tauri application have not yet been compiled or run in this environment.
 - The shell waits for the API TCP listener; a full end-to-end startup test must verify migrations, authenticated HTTP requests, uploads, app exit cleanup, and restart behavior.
 - The current frontend token bridge is available to JavaScript executing in the trusted desktop WebView. The CSP reduces remote script exposure, but a future security review must also assess dependency supply-chain risk and any local XSS before release.
-- The port reservation is selected then released before the child binds; a local process could race to claim it. The API token still prevents unauthenticated access, but a future launcher hardening step should consider socket activation or another race-resistant port handoff.
+- The API chooses and binds its own ephemeral port before reporting readiness to the launcher. The launcher never sends its token to an unrelated process that has claimed a previously reserved port.
 - Unsigned installers may show Gatekeeper or SmartScreen warnings. Signing/notarization is not configured and must not be represented as complete.
 - The desktop edition is single-user local software. It is not a multi-user server deployment.
 
 Do not distribute a desktop release until native builds and the end-to-end security checks pass.
+
+
+## Native shell source
+
+The Tauri v2 project is in `apps/desktop`. It uses a strict local-content policy, a single main window, and a minimal default capability. The shell starts the bundled API with a fresh 256-bit token, receives the child-bound ephemeral port through stdout, checks the authenticated `/health` endpoint, and only then exposes the API configuration through Tauri IPC. It kills and waits for the child process on exit.
+
+The root npm scripts are `desktop:dev` and `desktop:build`. The Tauri CLI is a free development dependency. Installer signing and notarization are not configured.
