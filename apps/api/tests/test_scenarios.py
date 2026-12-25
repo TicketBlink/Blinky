@@ -325,8 +325,15 @@ def test_batch_summary_tracks_progress_and_evaluation(client: TestClient):
     with TestingSession() as session:
         stored_run = session.get(SimulationRun, run["id"])
         stored_run.status = "completed"
-        stored_run.result_json = '{"overall_outcome":"pass"}'
+        stored_run.result_json = '{"security_checks":{"overall_outcome":"pass"}}'
         session.commit()
     summary = client.get("/api/v1/simulation-batches").json()[0]
     assert summary["completed_count"] == 1
+    assert summary["evaluated_count"] == 0
+
+    with TestingSession() as session:
+        stored_run = session.get(SimulationRun, run["id"])
+        stored_run.result_json = '{"evaluator_model":"judge:8b","overall_outcome":"pass"}'
+        session.commit()
+    summary = client.get("/api/v1/simulation-batches").json()[0]
     assert summary["evaluated_count"] == 1
