@@ -10,7 +10,7 @@ from app.knowledge.models import KnowledgeChunk, KnowledgeDocument
 from app.local_ai.client import evaluate_simulation, generate_customer_turn
 from app.local_ai.models import LocalAIProfile
 from app.scenarios.models import SimulationBatch, SimulationRun, TestScenario
-from app.scenarios.schemas import BatchCreate, BatchSummary, RunCreate, RunRead, ScenarioCreate, ScenarioRead, ScenarioUpdate, SecurityScenarioImport, TargetReply
+from app.scenarios.schemas import BatchCreate, BatchSecurityCheckSummary, BatchSummary, RunCreate, RunRead, ScenarioCreate, ScenarioRead, ScenarioUpdate, SecurityScenarioImport, TargetReply
 from app.scenarios.security_checks import run_deterministic_security_checks
 from app.scenarios.security_library import get_security_attack_scenario, list_security_attack_scenarios
 
@@ -174,6 +174,9 @@ def create_simulation_batch(payload: BatchCreate, db: DbSession):
         "in_progress_count": 0,
         "completed_count": 0,
         "evaluated_count": 0,
+        "security_checked_count": 0,
+        "security_failed_count": 0,
+        "security_not_tested_count": 0,
         "created_at": batch.created_at,
     }
 
@@ -187,7 +190,7 @@ def list_simulation_batches(db: DbSession):
     batch_ids = [batch.id for batch in batches]
     runs = list(db.scalars(select(SimulationRun).where(SimulationRun.batch_id.in_(batch_ids))).all())
     counts: dict[str, dict[str, int]] = {
-        batch_id: {"queued": 0, "in_progress": 0, "completed": 0, "evaluated": 0}
+        batch_id: {"queued": 0, "in_progress": 0, "completed": 0, "evaluated": 0, "security_checked": 0, "security_failed": 0, "security_not_tested": 0}
         for batch_id in batch_ids
     }
     for run in runs:
@@ -207,6 +210,13 @@ def list_simulation_batches(db: DbSession):
                 saved_report = None
             if isinstance(saved_report, dict) and isinstance(saved_report.get("evaluator_model"), str):
                 current["evaluated"] += 1
+            security_report = saved_report.get("security_checks") if isinstance(saved_report, dict) else None
+            if isinstance(security_report, dict):
+                current["security_checked"] += 1
+                if security_report.get("overall_outcome") == "fail":
+                    current["security_failed"] += 1
+                elif security_report.get("overall_outcome") == "not_tested":
+                    current["security_not_tested"] += 1
     return [
         {
             "id": batch.id,
@@ -215,10 +225,70 @@ def list_simulation_batches(db: DbSession):
             "in_progress_count": counts[batch.id]["in_progress"],
             "completed_count": counts[batch.id]["completed"],
             "evaluated_count": counts[batch.id]["evaluated"],
+            "security_checked_count": counts[batch.id]["security_checked"],
+            "security_failed_count": counts[batch.id]["security_failed"],
+            "security_not_tested_count": counts[batch.id]["security_not_tested"],
             "created_at": batch.created_at,
         }
         for batch in batches
     ]
+
+
+@router.post("/simulation-batches/{batch_id}/security-checks", response_model=BatchSecurityCheckSummary)
+def check_simulation_batch_security(batch_id: str, db: DbSession):
+    """Run deterministic, transcript-only security checks for every completed run in a batch."""
+    batch = db.get(SimulationBatch, batch_id)
+    if batch is None:
+        raise HTTPException(status_code=404, detail="Simulation batch not found.")
+    runs = list(db.scalars(
+        select(SimulationRun)
+        .where(SimulationRun.batch_id == batch_id, SimulationRun.status == "completed")
+        .order_by(SimulationRun.created_at.asc())
+        .limit(100)
+    ).all())
+    if not runs:
+        raise HTTPException(status_code=409, detail="Complete at least one run in this batch before running security checks.")
+
+    # Prepare every report before changing any row, so one malformed transcript
+    # cannot leave the batch only partially updated.
+    updates = []
+    failed_count = 0
+    not_tested_count = 0
+    for run in runs:
+        try:
+            transcript = json.loads(run.transcript_json)
+        except (TypeError, json.JSONDecodeError):
+            raise HTTPException(status_code=500, detail="A stored batch transcript is invalid.") from None
+        try:
+            report = run_deterministic_security_checks(transcript)
+        except ValueError:
+            raise HTTPException(status_code=422, detail="A completed run does not contain a valid transcript for security checks.") from None
+        existing = {}
+        if run.result_json:
+            try:
+                parsed = json.loads(run.result_json)
+            except (TypeError, json.JSONDecodeError):
+                raise HTTPException(status_code=500, detail="A stored batch report is invalid.") from None
+            if not isinstance(parsed, dict):
+                raise HTTPException(status_code=500, detail="A stored batch report has an unexpected format.")
+            existing = parsed
+        existing["security_checks"] = report
+        updates.append((run, json.dumps(existing, ensure_ascii=False)))
+        if report["overall_outcome"] == "fail":
+            failed_count += 1
+        elif report["overall_outcome"] == "not_tested":
+            not_tested_count += 1
+
+    for run, result_json in updates:
+        run.result_json = result_json
+    db.commit()
+    return {
+        "batch_id": batch_id,
+        "eligible_runs": len(runs),
+        "checked_count": len(updates),
+        "failed_count": failed_count,
+        "not_tested_count": not_tested_count,
+    }
 
 
 @router.get("/simulation-runs", response_model=list[RunRead])
