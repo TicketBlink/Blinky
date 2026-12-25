@@ -1,6 +1,7 @@
 "use client";
 
 import { ChangeEvent, useCallback, useEffect, useState } from "react";
+import { apiFetch } from "@/lib/api";
 
 type DocumentItem = {
   id: string; original_filename: string; media_type: string; file_extension: string;
@@ -15,7 +16,6 @@ type IntelligenceSource = { document_id: string; document_name: string; chunk_id
 type FaqCandidate = { question: string; answer: string; answer_status: "answer_found" | "answer_missing"; sources: IntelligenceSource[]; extraction_method: string };
 type TopicCoverage = { topic: string; source_count: number; evidence: { document_id: string; document_name: string; chunk_id: string; chunk_index: number; excerpt: string }[]; matched_terms: string[] };
 type IntelligenceReport = { analysis_mode: string; document_count: number; chunk_count: number; faq_candidate_count: number; faq_with_answer_count: number; faq_missing_answer_count: number; topic_count: number; covered_topic_count: number; uncovered_topic_count: number; analysis_limited: boolean; faq_candidates: FaqCandidate[]; covered_topics: TopicCoverage[]; uncovered_topics: TopicCoverage[]; limitations: string[] };
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000";
 const ACCEPTED = ".pdf,.docx,.txt,.md,.csv";
 
 function formatBytes(bytes: number): string {
@@ -41,7 +41,7 @@ export default function KnowledgeLibrary() {
     setLoading(true);
     setError("");
     try {
-      const response = await fetch(`${API_BASE}/api/v1/knowledge/documents`, { cache: "no-store" });
+      const response = await apiFetch(`/api/v1/knowledge/documents`, { cache: "no-store" });
       if (!response.ok) throw new Error("The knowledge service is not responding. Check that the API is running.");
       setDocuments(await response.json() as DocumentItem[]);
     } catch (reason) {
@@ -54,7 +54,7 @@ export default function KnowledgeLibrary() {
   async function showDocument(id: string) {
     setError("");
     try {
-      const response = await fetch(`${API_BASE}/api/v1/knowledge/documents/${id}`, { cache: "no-store" });
+      const response = await apiFetch(`/api/v1/knowledge/documents/${id}`, { cache: "no-store" });
       if (!response.ok) throw new Error("Could not load extracted document text.");
       setSelected(await response.json() as DocumentDetail);
     } catch (reason) {
@@ -65,7 +65,7 @@ export default function KnowledgeLibrary() {
   async function showChunks(document: DocumentItem) {
     setError("");
     try {
-      const response = await fetch(`${API_BASE}/api/v1/knowledge/documents/${document.id}/chunks`, { cache: "no-store" });
+      const response = await apiFetch(`/api/v1/knowledge/documents/${document.id}/chunks`, { cache: "no-store" });
       if (!response.ok) throw new Error("Could not load prepared knowledge chunks.");
       setSelectedChunks({ filename: document.original_filename, chunks: await response.json() as KnowledgeChunk[] });
     } catch (reason) {
@@ -77,7 +77,7 @@ export default function KnowledgeLibrary() {
   async function runQualityCheck() {
     setQualityLoading(true); setError(""); setNotice("");
     try {
-      const response = await fetch(`${API_BASE}/api/v1/knowledge/documents/quality-report`, { cache: "no-store" });
+      const response = await apiFetch(`/api/v1/knowledge/documents/quality-report`, { cache: "no-store" });
       if (!response.ok) throw new Error("Could not analyze knowledge quality.");
       setQualityReport(await response.json() as QualityReport);
     } catch (reason) {
@@ -88,7 +88,7 @@ export default function KnowledgeLibrary() {
   async function runIntelligenceAnalysis() {
     setIntelligenceLoading(true); setError(""); setNotice("");
     try {
-      const response = await fetch(`${API_BASE}/api/v1/knowledge/documents/intelligence-report`, { cache: "no-store" });
+      const response = await apiFetch(`/api/v1/knowledge/documents/intelligence-report`, { cache: "no-store" });
       if (!response.ok) throw new Error("Could not analyze knowledge coverage.");
       setIntelligenceReport(await response.json() as IntelligenceReport);
     } catch (reason) {
@@ -103,7 +103,7 @@ export default function KnowledgeLibrary() {
     setUploading(true); setError(""); setNotice("");
     try {
       const body = new FormData(); body.append("file", file);
-      const response = await fetch(`${API_BASE}/api/v1/knowledge/documents`, { method: "POST", body });
+      const response = await apiFetch(`/api/v1/knowledge/documents`, { method: "POST", body });
       if (!response.ok) {
         const payload = await response.json().catch(() => null) as { detail?: string } | null;
         throw new Error(payload?.detail ?? "Upload failed. Please try again.");

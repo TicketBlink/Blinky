@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { apiFetch } from "@/lib/api";
 
 type LocalModel = { name: string; size_bytes: number | null; modified_at: string | null; digest: string | null };
 type RuntimeResult = { available: boolean; runtime: string; models: LocalModel[]; message: string };
 type ModelTest = { success: boolean; model: string; response: string; duration_ms: number; expected_text: string; matched: boolean };
 type ModelProfile = { simulator_model: string | null; evaluator_model: string | null };
-const API = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000";
 
 function formatBytes(value: number | null) {
   if (value === null) return "Size unavailable";
@@ -29,8 +29,8 @@ export default function SettingsPage() {
     setBusy(true); setError("");
     try {
       const [modelsResponse, profileResponse] = await Promise.all([
-        fetch(API + "/api/v1/local-ai/models", { cache: "no-store" }),
-        fetch(API + "/api/v1/local-ai/profile", { cache: "no-store" }),
+        apiFetch("/api/v1/local-ai/models", { cache: "no-store" }),
+        apiFetch("/api/v1/local-ai/profile", { cache: "no-store" }),
       ]);
       if (!modelsResponse.ok || !profileResponse.ok) throw new Error("Could not load local AI settings. Make sure the latest database migrations are applied.");
       const models = await modelsResponse.json() as RuntimeResult;
@@ -45,7 +45,7 @@ export default function SettingsPage() {
   async function saveRoles() {
     setSavingRoles(true); setError(""); setRoleNotice("");
     try {
-      const response = await fetch(API + "/api/v1/local-ai/profile", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ simulator_model: simulatorModel, evaluator_model: evaluatorModel }) });
+      const response = await apiFetch("/api/v1/local-ai/profile", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ simulator_model: simulatorModel, evaluator_model: evaluatorModel }) });
       const data = await response.json() as ModelProfile | { detail?: string };
       if (!response.ok) throw new Error("detail" in data ? data.detail ?? "Could not save model roles." : "Could not save model roles.");
       setRoleNotice("Simulator and evaluator model roles saved locally.");
@@ -56,7 +56,7 @@ export default function SettingsPage() {
   async function testModel(model: string) {
     setTesting(model); setError(""); setTestResult(null);
     try {
-      const response = await fetch(API + "/api/v1/local-ai/test", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model }) });
+      const response = await apiFetch("/api/v1/local-ai/test", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model }) });
       const data = await response.json() as ModelTest | { detail?: string };
       if (!response.ok) throw new Error("detail" in data ? data.detail ?? "The model test failed." : "The model test failed.");
       setTestResult(data as ModelTest);
