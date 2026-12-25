@@ -28,7 +28,9 @@ export default function KnowledgeLibrary() {
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
   const [selected, setSelected] = useState<DocumentDetail | null>(null);
   const [selectedChunks, setSelectedChunks] = useState<{ filename: string; chunks: KnowledgeChunk[] } | null>(null);
-  const [qualityReport, setQualityReport] = useState<QualityReport | null>(null);\n  const [intelligenceReport, setIntelligenceReport] = useState<IntelligenceReport | null>(null);\n  const [intelligenceLoading, setIntelligenceLoading] = useState(false);
+  const [qualityReport, setQualityReport] = useState<QualityReport | null>(null);
+  const [intelligenceReport, setIntelligenceReport] = useState<IntelligenceReport | null>(null);
+  const [intelligenceLoading, setIntelligenceLoading] = useState(false);
   const [qualityLoading, setQualityLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
