@@ -51,7 +51,7 @@ Model availability, hardware requirements, and performance depend on the model s
 - Installed model inventory in the Settings page.
 - A fixed-prompt smoke test for an already-installed model; no arbitrary prompt or tool execution.
 
-Simulator and evaluator model roles can now be selected independently and saved locally. The Scenarios page now supports a manual, copy-and-paste simulation loop using the locally selected customer simulator model. Automatic target-chatbot adapters and independent evaluation remain future work.
+Simulator and evaluator model roles can now be selected independently and saved locally. The Scenarios page now supports a manual, copy-and-paste simulation loop using the locally selected customer simulator model. Automatic target-chatbot adapters remain future work. Completed manual runs can now be assessed by a separate local evaluator model, with rubric scores and exact-quote-verified findings.
 
 ## Safety model
 
