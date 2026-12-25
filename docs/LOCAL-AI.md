@@ -25,7 +25,7 @@ Simulator and evaluator roles are stored in the local database. They may use dif
 
 ## Current limitations
 
-This is still a local-development integration. Target chatbot adapters, scenario execution, evaluation, and run orchestration are not implemented yet. Keep the API bound to localhost; authentication and workspace isolation are still outstanding.
+This is still a local-development integration. Automatic target-chatbot adapters, independent evaluation, authentication, and workspace isolation are not implemented yet. Keep the API bound to localhost; authentication and workspace isolation are still outstanding.
 
 
 ## Manual simulation loop
