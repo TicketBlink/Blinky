@@ -112,7 +112,9 @@ fn wait_for_api(child: &mut Child, stdout: ChildStdout, token: &str) -> Result<u
     };
 
     let address = SocketAddr::from(([127, 0, 0, 1], port));
-    let origin = if cfg!(target_os = "windows") {
+    let origin = if cfg!(debug_assertions) {
+        "http://localhost:3000"
+    } else if cfg!(target_os = "windows") {
         "http://tauri.localhost"
     } else {
         "tauri://localhost"
@@ -170,7 +172,7 @@ fn start_runtime(app: &tauri::App) -> Result<DesktopRuntime, Box<dyn std::error:
     let token = new_token();
     let mut child = Command::new(&executable)
         .current_dir(sidecar_dir)
-        .env("APP_ENV", "production")
+        .env("APP_ENV", if cfg!(debug_assertions) { "development" } else { "production" })
         .env("BLINKY_DESKTOP_MODE", "true")
         .env("BLINKY_DESKTOP_TOKEN", &token)
         .env("BLINKY_DESKTOP_PORT", "0")
