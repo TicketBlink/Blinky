@@ -10,7 +10,7 @@ At startup the shell:
 2. Creates an uploads directory there (POSIX permissions are restricted to the current user).
 3. Generates a fresh 256-bit random token and asks the API child process to bind its own ephemeral loopback port.
 4. Starts the packaged API with desktop mode enabled, production environment in release builds (development builds use the localhost dev origin), a file-backed SQLite URL, and absolute data paths.
-5. Reads the actual bound port from the child process startup pipe and verifies the API with an authenticated health request before exposing runtime configuration through the `get_api_config` Tauri command.
+5. Reads the actual bound port from the child process startup pipe and verifies the API with an authenticated database-readiness request before exposing runtime configuration through the `get_api_config` Tauri command.
 6. Kills and waits for the API process on application exit.
 
 The frontend API client obtains the port and token only through the Tauri IPC command. The token is not written to the static frontend bundle or URL. The desktop WebView uses a generated Content Security Policy: the build hashes each inline Next.js script and permits only those hashes plus same-origin scripts. The API binds to `127.0.0.1`.
@@ -57,7 +57,7 @@ The build produces the native platform's configured installer target (DMG on mac
 - The API sidecar and Tauri application have not yet been compiled or run in this environment.
 - The shell waits for the child to report its bound port and then performs an authenticated HTTP health check; a full end-to-end test must still verify migrations, uploads, app exit cleanup, and restart behavior.
 - The current frontend token bridge is available to JavaScript executing in the trusted desktop WebView. The CSP reduces remote script exposure, but a future security review must also assess dependency supply-chain risk and any local XSS before release.
-- The API chooses and binds its own ephemeral port before reporting readiness to the launcher. The launcher never sends its token to an unrelated process that has claimed a previously reserved port.
+- The API chooses and binds its own ephemeral port before reporting readiness to the launcher. The launcher then checks the authenticated `/ready` endpoint (including a database query), allowing up to 120 seconds for first-launch migration and readiness work on slower machines. The launcher never sends its token to an unrelated process that has claimed a previously reserved port.
 - Unsigned installers may show Gatekeeper or SmartScreen warnings. Signing/notarization is not configured and must not be represented as complete.
 - The desktop edition is single-user local software. It is not a multi-user server deployment.
 
