@@ -231,7 +231,16 @@ def evaluate_manual_run(run_id: str, db: DbSession):
         raise HTTPException(status_code=422, detail=str(exc)) from None
     except RuntimeError:
         raise HTTPException(status_code=503, detail="The local evaluator could not complete this evaluation.") from None
-    run.result_json = json.dumps(report, ensure_ascii=False)
+    existing = {}
+    if run.result_json:
+        try:
+            parsed = json.loads(run.result_json)
+            if isinstance(parsed, dict) and isinstance(parsed.get("security_checks"), dict):
+                existing["security_checks"] = parsed["security_checks"]
+        except json.JSONDecodeError:
+            raise HTTPException(status_code=500, detail="The stored run report is invalid.") from None
+    existing.update(report)
+    run.result_json = json.dumps(existing, ensure_ascii=False)
     db.commit()
     db.refresh(run)
     return run
