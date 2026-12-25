@@ -294,7 +294,16 @@ def apply_pending_restore(
                 if "knowledge_documents" in tables:
                     safety_backup = Path(temporary_directory) / "pre-restore-backup.zip"
                     create_backup_archive(database_path, uploads_directory, safety_backup)
-                    os.replace(safety_backup, app_data / "pre-restore-backup.zip")
+                    # Never overwrite an earlier recovery point. Publish this safety
+                    # backup atomically with a unique UTC timestamp and a no-clobber
+                    # hard link; the temporary source is on the same app-data volume.
+                    recovery_name = (
+                        "pre-restore-backup-"
+                        + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+                        + ".zip"
+                    )
+                    recovery_path = app_data / recovery_name
+                    os.link(safety_backup, recovery_path)
                     safety_backup_created = True
             except (sqlite3.Error, BackupError):
                 # The user explicitly requested recovery from a validated archive.
