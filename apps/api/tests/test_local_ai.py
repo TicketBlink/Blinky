@@ -1,4 +1,4 @@
-from app.local_ai.client import list_local_models, test_local_model, validate_ollama_base_url
+from app.local_ai.client import list_local_models, test_local_model as run_local_model_smoke_test, validate_ollama_base_url
 
 
 def test_local_ollama_urls_are_accepted() -> None:
@@ -64,7 +64,7 @@ def test_smoke_test_requires_installed_model(monkeypatch) -> None:
     })
     called = []
     monkeypatch.setattr(client, "_request_json", lambda *args, **kwargs: called.append(args) or {"response": "BLINKY_LOCAL_MODEL_OK"})
-    result = test_local_model("qwen3:8b")
+    result = run_local_model_smoke_test("qwen3:8b")
     assert result["success"] is True
     assert result["matched"] is True
     assert called[0][1] == "/api/generate"
