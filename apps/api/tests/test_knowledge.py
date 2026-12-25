@@ -107,3 +107,42 @@ def test_rejects_empty_file(client: TestClient) -> None:
         files={"file": ("empty.txt", b"", "text/plain")},
     )
     assert response.status_code == 400
+
+
+def test_upload_creates_source_linked_chunks(client: TestClient) -> None:
+    source = "A" * 3_000
+    response = client.post(
+        "/api/v1/knowledge/documents",
+        files={"file": ("long-guide.txt", source.encode(), "text/plain")},
+    )
+    assert response.status_code == 201
+    document_id = response.json()["id"]
+
+    chunks_response = client.get(f"/api/v1/knowledge/documents/{document_id}/chunks")
+    assert chunks_response.status_code == 200
+    chunks = chunks_response.json()
+    assert len(chunks) == 3
+    assert [chunk["chunk_index"] for chunk in chunks] == [0, 1, 2]
+    for chunk in chunks:
+        start = chunk["start_char"]
+        end = chunk["end_char"]
+        assert chunk["content"] == source[start:end]
+        assert len(chunk["content"]) <= 1_200
+        assert len(chunk["content_hash"]) == 64
+
+
+def test_chunks_endpoint_returns_not_found_for_unknown_document(client: TestClient) -> None:
+    response = client.get("/api/v1/knowledge/documents/missing/chunks")
+    assert response.status_code == 404
+
+
+def test_failed_extraction_creates_no_chunks(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/knowledge/documents",
+        files={"file": ("blank.txt", b"   ", "text/plain")},
+    )
+    assert response.status_code == 201
+    document_id = response.json()["id"]
+    chunks = client.get(f"/api/v1/knowledge/documents/{document_id}/chunks")
+    assert chunks.status_code == 200
+    assert chunks.json() == []
