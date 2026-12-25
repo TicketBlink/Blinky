@@ -66,8 +66,8 @@ The API includes a native entry point at `apps/api/desktop_entry.py` and a PyIns
 Build the API sidecar separately on each target operating system from the repository root:
 
 ```bash
-python -m pip install -e "apps/api[desktop]"
-pyinstaller --noconfirm --clean --distpath apps/desktop/resources --workpath apps/api/build apps/api/desktop.spec
+node scripts/run-python.mjs -m pip install -e "apps/api[desktop]"
+npm run desktop:sidecar
 ```
 
 The resulting `apps/desktop/resources/blinky-api/` directory is platform-specific and is bundled by Tauri. Do not copy a macOS build to Windows or vice versa. This packaging recipe is source groundwork only; no binary has been built or tested yet.

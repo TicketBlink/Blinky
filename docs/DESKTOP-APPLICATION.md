@@ -27,10 +27,10 @@ Install JavaScript dependencies and the optional desktop Python packaging depend
 
 ```bash
 npm install
-python -m pip install -e "apps/api[desktop]"
+node scripts/run-python.mjs -m pip install -e "apps/api[desktop]"
 ```
 
-The Tauri hooks automatically build the API sidecar on the target operating system. You can also build it explicitly with:
+The Tauri hooks automatically locate Python 3.11 or newer and build the API sidecar on the target operating system. The launcher checks `python3` then `python` on macOS, and `py -3` then `python` on Windows. You can also build it explicitly with:
 
 ```bash
 npm run desktop:sidecar
@@ -38,7 +38,7 @@ npm run desktop:sidecar
 
 Run `npm run desktop:doctor` again after installing prerequisites. The checker reports missing generated outputs as informational by default because the Tauri release hook creates them automatically. Use `npm run desktop:doctor -- --require-sidecar --require-frontend` when you want those outputs to be mandatory before proceeding.
 
-The script must produce `apps/desktop/resources/blinky-api/blinky-api` on macOS or `apps/desktop/resources/blinky-api/blinky-api.exe` on Windows, alongside the PyInstaller `_internal` directory. The build is native to the operating system where it runs.
+The Python launcher avoids assuming that the command is named `python` on every operating system. The script must produce `apps/desktop/resources/blinky-api/blinky-api` on macOS or `apps/desktop/resources/blinky-api/blinky-api.exe` on Windows, alongside the PyInstaller `_internal` directory. The build is native to the operating system where it runs.
 
 ## Run and package
 
