@@ -1,0 +1,69 @@
+from fastapi.testclient import TestClient
+
+from app.core.config import get_settings
+from app.main import app
+
+
+TOKEN = "a" * 64
+ORIGIN = "tauri://localhost"
+
+
+def enable_desktop_mode(monkeypatch) -> None:
+    settings = get_settings()
+    monkeypatch.setattr(settings, "desktop_mode", True)
+    monkeypatch.setattr(settings, "desktop_api_token", TOKEN)
+
+
+def test_desktop_mode_rejects_missing_token(monkeypatch) -> None:
+    enable_desktop_mode(monkeypatch)
+    response = TestClient(app).get("/health", headers={"Origin": ORIGIN, "Host": "127.0.0.1"})
+    assert response.status_code == 401
+
+
+def test_desktop_mode_rejects_wrong_token(monkeypatch) -> None:
+    enable_desktop_mode(monkeypatch)
+    response = TestClient(app).get(
+        "/health",
+        headers={"Origin": ORIGIN, "Host": "127.0.0.1", "X-Blinky-Desktop-Token": "wrong"},
+    )
+    assert response.status_code == 401
+
+
+def test_desktop_mode_rejects_browser_origin(monkeypatch) -> None:
+    enable_desktop_mode(monkeypatch)
+    response = TestClient(app).get(
+        "/health",
+        headers={
+            "Origin": "https://attacker.example",
+            "Host": "127.0.0.1",
+            "X-Blinky-Desktop-Token": TOKEN,
+        },
+    )
+    assert response.status_code == 403
+
+
+def test_desktop_mode_rejects_non_loopback_host(monkeypatch) -> None:
+    enable_desktop_mode(monkeypatch)
+    response = TestClient(app).get(
+        "/health",
+        headers={"Origin": ORIGIN, "Host": "example.com", "X-Blinky-Desktop-Token": TOKEN},
+    )
+    assert response.status_code == 403
+
+
+def test_desktop_mode_accepts_valid_desktop_request(monkeypatch) -> None:
+    enable_desktop_mode(monkeypatch)
+    response = TestClient(app).get(
+        "/health",
+        headers={"Origin": ORIGIN, "Host": "127.0.0.1", "X-Blinky-Desktop-Token": TOKEN},
+    )
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"
+
+
+def test_non_desktop_mode_keeps_local_development_access(monkeypatch) -> None:
+    settings = get_settings()
+    monkeypatch.setattr(settings, "desktop_mode", False)
+    monkeypatch.setattr(settings, "desktop_api_token", None)
+    response = TestClient(app).get("/health")
+    assert response.status_code == 200
