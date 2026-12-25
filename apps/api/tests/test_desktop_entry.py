@@ -42,11 +42,21 @@ def test_desktop_runtime_rejects_non_sqlite_database(tmp_path, monkeypatch) -> N
         desktop_entry.prepare_desktop_runtime()
 
 
-def test_desktop_runtime_requires_valid_port(tmp_path, monkeypatch) -> None:
+def test_desktop_runtime_rejects_out_of_range_port(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(desktop_entry, "get_settings", lambda: settings(tmp_path))
     monkeypatch.setenv("BLINKY_DESKTOP_PORT", "70000")
     with pytest.raises(RuntimeError, match="TCP port"):
         desktop_entry.prepare_desktop_runtime()
+
+
+
+def test_desktop_runtime_accepts_ephemeral_port_zero(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(desktop_entry, "get_settings", lambda: settings(tmp_path))
+    monkeypatch.setenv("BLINKY_DESKTOP_PORT", "0")
+
+    port, _uploads_path = desktop_entry.prepare_desktop_runtime()
+
+    assert port == 0
 
 
 def test_desktop_runtime_creates_data_directories(tmp_path, monkeypatch) -> None:

@@ -1,0 +1,44 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Blinky",
+  "version": "0.1.0",
+  "identifier": "com.ticketblink.blinky",
+  "build": {
+    "beforeDevCommand": {
+      "script": "npm run dev:web",
+      "cwd": "../..",
+      "wait": false
+    },
+    "devUrl": "http://localhost:3000",
+    "beforeBuildCommand": {
+      "script": "npm run build:web && node scripts/prepare-desktop-frontend.mjs",
+      "cwd": "../.."
+    },
+    "frontendDist": "../web/out"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Blinky",
+        "width": 1280,
+        "height": 860,
+        "minWidth": 900,
+        "minHeight": 650,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "resources": {
+      "resources/blinky-api/": "blinky-api/"
+    },
+    "category": "DeveloperTool",
+    "shortDescription": "Local-first AI customer-support testing"
+  }
+}

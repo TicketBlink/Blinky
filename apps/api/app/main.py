@@ -39,9 +39,18 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+def get_desktop_allowed_origins() -> set[str]:
+    origins = set(DESKTOP_ALLOWED_ORIGINS)
+    if settings.desktop_mode and settings.environment == "development":
+        origins.add("http://localhost:3000")
+    return origins
+
+
+desktop_allowed_origins = get_desktop_allowed_origins()
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=sorted(DESKTOP_ALLOWED_ORIGINS) if settings.desktop_mode else settings.cors_origins,
+    allow_origins=sorted(desktop_allowed_origins) if settings.desktop_mode else settings.cors_origins,
     allow_credentials=False,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization", "X-Request-ID", "X-Blinky-Desktop-Token"],
@@ -54,15 +63,16 @@ async def protect_desktop_api(request: Request, call_next):
         return await call_next(request)
 
     origin = request.headers.get("origin")
+    allowed_origins = get_desktop_allowed_origins()
     if request.method == "OPTIONS":
-        if origin not in DESKTOP_ALLOWED_ORIGINS:
+        if origin not in allowed_origins:
             return JSONResponse(status_code=403, content={"detail": "Desktop origin is not allowed."})
         return await call_next(request)
 
     host = request.url.hostname
     if host not in DESKTOP_LOOPBACK_HOSTS:
         return JSONResponse(status_code=403, content={"detail": "The API only accepts loopback hosts."})
-    if origin not in DESKTOP_ALLOWED_ORIGINS:
+    if origin not in allowed_origins:
         return JSONResponse(status_code=403, content={"detail": "Desktop origin is not allowed."})
 
     supplied_token = request.headers.get("x-blinky-desktop-token", "")

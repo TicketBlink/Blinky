@@ -67,3 +67,19 @@ def test_non_desktop_mode_keeps_local_development_access(monkeypatch) -> None:
     monkeypatch.setattr(settings, "desktop_api_token", None)
     response = TestClient(app).get("/health")
     assert response.status_code == 200
+
+
+def test_desktop_development_allows_only_local_next_origin(monkeypatch) -> None:
+    settings = get_settings()
+    monkeypatch.setattr(settings, "desktop_mode", True)
+    monkeypatch.setattr(settings, "environment", "development")
+    monkeypatch.setattr(settings, "desktop_api_token", TOKEN)
+    response = TestClient(app).get(
+        "/health",
+        headers={
+            "Origin": "http://localhost:3000",
+            "Host": "127.0.0.1",
+            "X-Blinky-Desktop-Token": TOKEN,
+        },
+    )
+    assert response.status_code == 200

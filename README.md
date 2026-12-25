@@ -63,7 +63,7 @@ Uploaded documents and chatbot responses are untrusted input. They must never be
 
 ## Desktop application
 
-Native macOS and Windows installers are planned. The selected direction is a Tauri desktop shell with a packaged local API, SQLite for single-user desktop installs, and Ollama installed separately. See [the desktop architecture and security plan](docs/DESKTOP-ARCHITECTURE.md). No desktop installer is available yet.
+Native macOS and Windows installers are planned. The selected direction is a Tauri desktop shell with a packaged local API, SQLite for single-user desktop installs, and Ollama installed separately. The Tauri desktop shell and Python sidecar packaging groundwork are implemented. Native builds and end-to-end verification are still pending. See the [desktop build guide](docs/DESKTOP-APPLICATION.md) and [desktop architecture and security plan](docs/DESKTOP-ARCHITECTURE.md).
 
 ## Planned architecture
 
