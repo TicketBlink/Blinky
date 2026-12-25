@@ -215,3 +215,26 @@ def test_restore_rolls_back_original_files_when_atomic_swap_fails(
     assert database.read_bytes() == original_database
     assert (uploads / current_name).read_bytes() == b"keep this data"
     assert pending.is_file()
+
+
+def test_restore_does_not_leave_old_sqlite_sidecars_attached_to_new_database(
+    tmp_path: Path,
+) -> None:
+    database = tmp_path / "blinky.sqlite3"
+    uploads = tmp_path / "uploads"
+    uploads.mkdir()
+    stale_wal = Path(f"{database}-wal")
+    stale_wal.write_bytes(b"stale previous database journal")
+
+    incoming_name = "3" * 32 + ".txt"
+    incoming = _make_backup(tmp_path / "incoming-sidecar", incoming_name, b"restored")
+    pending = tmp_path / "pending_restore.zip"
+    pending.write_bytes(incoming.read_bytes())
+
+    applied, safety_backup_created = apply_pending_restore(database, uploads, pending)
+
+    assert applied is True
+    assert safety_backup_created is False
+    assert not stale_wal.exists()
+    assert database.is_file()
+    assert (uploads / incoming_name).read_bytes() == b"restored"
