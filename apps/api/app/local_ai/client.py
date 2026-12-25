@@ -591,7 +591,9 @@ def delete_local_model(model_name: str) -> dict:
     opener = build_opener(ProxyHandler({}), _NoRedirect())
     try:
         with opener.open(request, timeout=TIMEOUT_SECONDS) as response:
-            raw = response.read(64_000)
+            raw = response.read(64_001)
+            if len(raw) > 64_000:
+                raise RuntimeError("Ollama removal response exceeded the allowed size.")
             if response.status != 200:
                 raise RuntimeError("Ollama did not confirm model removal.")
     except HTTPError as error:
