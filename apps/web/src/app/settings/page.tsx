@@ -5,6 +5,7 @@ import { apiFetch } from "@/lib/api";
 
 type LocalModel = { name: string; size_bytes: number | null; modified_at: string | null; digest: string | null };
 type RuntimeResult = { available: boolean; runtime: string; models: LocalModel[]; message: string };
+type RuntimeDiagnostics = { status: string; executable_detected: boolean; server_reachable: boolean; version: string | null; model_count: number; message: string };
 type ModelTest = { success: boolean; model: string; response: string; duration_ms: number; expected_text: string; matched: boolean };
 type ModelProfile = { simulator_model: string | null; evaluator_model: string | null };
 
@@ -16,6 +17,7 @@ function formatBytes(value: number | null) {
 
 export default function SettingsPage() {
   const [result, setResult] = useState<RuntimeResult | null>(null);
+  const [diagnostics, setDiagnostics] = useState<RuntimeDiagnostics | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
   const [testing, setTesting] = useState("");
@@ -33,13 +35,16 @@ export default function SettingsPage() {
   async function refresh() {
     setBusy(true); setError("");
     try {
-      const [modelsResponse, profileResponse] = await Promise.all([
+      const [modelsResponse, profileResponse, diagnosticsResponse] = await Promise.all([
         apiFetch("/api/v1/local-ai/models", { cache: "no-store" }),
         apiFetch("/api/v1/local-ai/profile", { cache: "no-store" }),
+        apiFetch("/api/v1/local-ai/diagnostics", { cache: "no-store" }),
       ]);
-      if (!modelsResponse.ok || !profileResponse.ok) throw new Error("Could not load local AI settings. Make sure the latest database migrations are applied.");
+      if (!modelsResponse.ok || !profileResponse.ok || !diagnosticsResponse.ok) throw new Error("Could not load local AI settings. Make sure the latest database migrations are applied.");
       const models = await modelsResponse.json() as RuntimeResult;
       const profile = await profileResponse.json() as ModelProfile;
+      const runtimeDiagnostics = await diagnosticsResponse.json() as RuntimeDiagnostics;
+      setDiagnostics(runtimeDiagnostics);
       setResult(models); setSimulatorModel(profile.simulator_model ?? ""); setEvaluatorModel(profile.evaluator_model ?? "");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not check the local AI runtime.");
@@ -128,9 +133,13 @@ export default function SettingsPage() {
       <p className="knowledge-footnote">Backups contain sensitive business information. Restore first validates the archive and stages it locally; close and reopen Blinky to apply it. Before replacing existing data, Blinky attempts to keep a pre-restore backup in its local app-data folder. Keep your own separate backup too. Ollama model files are not included.</p>
     </section>
     <section className="quality-panel">
-      <div className="quality-heading"><div><h2>Ollama runtime</h2><p>Local model discovery · no cloud API key required</p></div><span className={"severity " + (result?.available ? "" : "warning")}>{busy ? "Checking" : result?.available ? "Connected" : "Unavailable"}</span></div>
-      <p>{result?.message ?? (busy ? "Checking the configured local Ollama address…" : "No runtime result.")}</p>
-      <div className="scenario-expected"><b>Configured address:</b> http://localhost:11434 (or the approved local Docker hostname in your environment settings).</div>
+      <div className="quality-heading"><div><h2>Ollama runtime</h2><p>Local model discovery · no cloud API key required</p></div><span className={"severity " + (diagnostics?.server_reachable ? "" : "warning")}>{busy ? "Checking" : diagnostics?.server_reachable ? "Connected" : diagnostics?.status === "installed_stopped_or_unreachable" ? "Detected, not responding" : "Not detected"}</span></div>
+      <p>{diagnostics?.message ?? (busy ? "Checking the configured local Ollama address…" : result?.message ?? "No runtime result.")}</p>
+      <div className="scenario-expected"><b>Configured address:</b> http://localhost:11434</div>
+      <div className="scenario-expected"><b>Installation:</b> {diagnostics?.executable_detected ? "Ollama command detected on the API process PATH." : "Ollama command not found on the API process PATH (GUI-only installations may not be detected)."}</div>
+      <div className="scenario-expected"><b>Server version:</b> {diagnostics?.version ?? "Not available"} · <b>Installed models:</b> {diagnostics?.model_count ?? 0}</div>
+      <p><a href="https://ollama.com/download" target="_blank" rel="noreferrer">Download Ollama from its official website</a>. Install and open Ollama, then return here and select Refresh runtime. Blinky does not silently install software or download large model files.</p>
+      {!busy && diagnostics?.server_reachable && diagnostics.model_count === 0 && <p className="message">Ollama is running, but no models are installed. Install a model through Ollama before selecting model roles.</p>}
     </section>
     <section className="quality-panel"><div className="quality-heading"><div><h2>Model roles</h2><p>Choose separate local models for customer simulation and independent evaluation.</p></div></div><div className="scenario-form"><label>Customer simulator<select value={simulatorModel} onChange={e => setSimulatorModel(e.target.value)} disabled={!result?.available || savingRoles}><option value="">Select an installed model</option>{result?.models.map(model => <option key={model.name} value={model.name}>{model.name}</option>)}</select></label><label>Response evaluator<select value={evaluatorModel} onChange={e => setEvaluatorModel(e.target.value)} disabled={!result?.available || savingRoles}><option value="">Select an installed model</option>{result?.models.map(model => <option key={model.name} value={model.name}>{model.name}</option>)}</select></label><button className="upload-button" type="button" disabled={!simulatorModel || !evaluatorModel || savingRoles || !result?.available} onClick={() => void saveRoles()}>{savingRoles ? "Saving…" : "Save model roles"}</button></div>{simulatorModel && evaluatorModel && simulatorModel === evaluatorModel && <p className="knowledge-footnote">Both roles currently use the same model. A different evaluator model is recommended to reduce self-evaluation bias.</p>}{roleNotice && <p className="message success" role="status">{roleNotice}</p>}</section>
     <div className="library-toolbar"><div><h2>Installed models ({result?.models.length ?? 0})</h2><p>Models already present in your local Ollama installation.</p></div></div>
