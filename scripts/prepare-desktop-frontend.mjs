@@ -2,9 +2,11 @@ import { createHash } from "node:crypto";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parse, serialize } from "parse5";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const outputDirectory = path.join(repositoryRoot, "apps", "web", "out");
+const HTML_NAMESPACE = "http://www.w3.org/1999/xhtml";
 
 async function htmlFiles(directory) {
   const entries = await readdir(directory, { withFileTypes: true });
@@ -17,8 +19,27 @@ async function htmlFiles(directory) {
   return files;
 }
 
-function escapeAttribute(value) {
-  return value.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
+function walk(node, visit) {
+  visit(node);
+  for (const child of node.childNodes ?? []) walk(child, visit);
+}
+
+function attribute(node, name) {
+  return node.attrs?.find((item) => item.name === name)?.value;
+}
+
+function createCspMeta(content) {
+  return {
+    nodeName: "meta",
+    tagName: "meta",
+    attrs: [
+      { name: "http-equiv", value: "Content-Security-Policy" },
+      { name: "content", value: content },
+    ],
+    namespaceURI: HTML_NAMESPACE,
+    childNodes: [],
+    parentNode: null,
+  };
 }
 
 const files = await htmlFiles(outputDirectory);
@@ -27,13 +48,23 @@ if (files.length === 0) {
 }
 
 for (const file of files) {
-  let html = await readFile(file, "utf8");
+  const document = parse(await readFile(file, "utf8"));
   const inlineScriptHashes = new Set();
+  let head = null;
 
-  for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
-    if (/\bsrc\s*=/.test(match[1])) continue;
-    const digest = createHash("sha256").update(match[2], "utf8").digest("base64");
+  walk(document, (node) => {
+    if (node.tagName === "head" && !head) head = node;
+    if (node.tagName !== "script" || attribute(node, "src") !== undefined) return;
+
+    const source = (node.childNodes ?? [])
+      .map((child) => child.value ?? "")
+      .join("");
+    const digest = createHash("sha256").update(source, "utf8").digest("base64");
     inlineScriptHashes.add("'sha256-" + digest + "'");
+  });
+
+  if (!head) {
+    throw new Error("The exported HTML document has no head element: " + file);
   }
 
   const scriptSources = ["'self'", ...inlineScriptHashes].join(" ");
@@ -47,14 +78,20 @@ for (const file of files) {
     "font-src 'self' data:",
     "connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:*",
   ].join("; ");
-  const meta = '<meta http-equiv="Content-Security-Policy" content="' + escapeAttribute(policy) + '">';
 
-  if (/<meta\s+http-equiv=["']Content-Security-Policy["']/i.test(html)) {
-    html = html.replace(/<meta\s+http-equiv=["']Content-Security-Policy["'][^>]*>/i, meta);
-  } else {
-    html = html.replace(/<head\b[^>]*>/i, (head) => head + meta);
-  }
-  await writeFile(file, html, "utf8");
+  head.childNodes = (head.childNodes ?? []).filter((node) => {
+    if (node.tagName !== "meta") return true;
+    return !(
+      (attribute(node, "http-equiv") ?? "").toLowerCase() ===
+      "content-security-policy"
+    );
+  });
+
+  const meta = createCspMeta(policy);
+  meta.parentNode = head;
+  head.childNodes.unshift(meta);
+
+  await writeFile(file, serialize(document), "utf8");
 }
 
-process.stdout.write("Applied hash-based script CSP to " + files.length + " exported HTML files.\n");
+process.stdout.write("Applied parser-based hash CSP to " + files.length + " exported HTML files.\n");
