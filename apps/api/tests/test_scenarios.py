@@ -56,3 +56,23 @@ def test_manual_scenario_lifecycle_and_safe_run_record(client: TestClient):
 def test_missing_scenario_returns_404_for_run(client: TestClient):
     response = client.post("/api/v1/simulation-runs", json={"scenario_id": "missing"})
     assert response.status_code == 404
+
+
+def test_knowledge_faq_creates_source_linked_draft_scenarios_idempotently(client: TestClient):
+    upload = client.post(
+        "/api/v1/knowledge/documents",
+        files={"file": ("faq.txt", b"Where is my order?\\nTrack it online using your order number.", "text/plain")},
+    )
+    assert upload.status_code == 201
+    generated = client.post("/api/v1/scenarios/from-knowledge")
+    assert generated.status_code == 201
+    scenarios = generated.json()
+    assert len(scenarios) == 1
+    assert scenarios[0]["origin"] == "knowledge"
+    assert scenarios[0]["status"] == "draft"
+    assert scenarios[0]["source_document_id"] == upload.json()["id"]
+    assert scenarios[0]["source_chunk_id"]
+    assert "Track it online" in scenarios[0]["expected_behavior"]
+    repeated = client.post("/api/v1/scenarios/from-knowledge")
+    assert repeated.status_code == 201
+    assert repeated.json() == []
