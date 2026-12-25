@@ -1,30 +1,40 @@
 from pathlib import Path
 from typing import Annotated
+
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+
 from app.core.config import get_settings
 from app.db.session import get_db
 from app.knowledge.models import KnowledgeDocument
 from app.knowledge.schemas import KnowledgeDocumentRead
-from app.knowledge.storage import store_upload
+from app.knowledge.storage import safe_original_filename, store_upload
 
 router = APIRouter(prefix="/knowledge/documents", tags=["knowledge"])
 DbSession = Annotated[Session, Depends(get_db)]
 
+
 def get_upload_directory() -> Path:
     return Path(get_settings().uploads_directory).resolve()
 
+
 @router.get("", response_model=list[KnowledgeDocumentRead])
 def list_documents(db: DbSession) -> list[KnowledgeDocument]:
-    return list(db.scalars(select(KnowledgeDocument).order_by(KnowledgeDocument.created_at.desc())).all())
+    statement = select(KnowledgeDocument).order_by(KnowledgeDocument.created_at.desc())
+    return list(db.scalars(statement).all())
+
 
 @router.post("", response_model=KnowledgeDocumentRead, status_code=status.HTTP_201_CREATED)
-async def upload_document(db: DbSession, file: Annotated[UploadFile, File()], upload_directory: Annotated[Path, Depends(get_upload_directory)]) -> KnowledgeDocument:
+async def upload_document(
+    db: DbSession,
+    file: Annotated[UploadFile, File()],
+    upload_directory: Annotated[Path, Depends(get_upload_directory)],
+) -> KnowledgeDocument:
     settings = get_settings()
     storage_name, size_bytes, extension = await store_upload(file, upload_directory, settings.max_upload_size_bytes)
     document = KnowledgeDocument(
-        original_filename=Path(file.filename or "upload").name[:255],
+        original_filename=safe_original_filename(file.filename)[:255],
         storage_filename=storage_name,
         media_type=file.content_type or "application/octet-stream",
         file_extension=extension,
