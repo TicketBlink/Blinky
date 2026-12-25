@@ -89,7 +89,7 @@ The runtime diagnostics distinguish:
 - **Detected, not responding:** the Ollama executable is on PATH, but its API did not respond. Open Ollama or start its server, then refresh.
 - **Not detected:** the API is unreachable and the executable was not found on PATH. Install/open Ollama, or restart Blinky if Ollama is already installed but its PATH was not inherited.
 
-If Ollama is running but no models appear, install a model through Ollama first. Blinky intentionally does not download multi-gigabyte model weights automatically. If a selected model disappears after configuration, refresh the model inventory and select an installed model again.
+If Ollama is running but no models appear, use the first-launch guide to review a recommended model and explicitly confirm its download, or install a model through Ollama yourself. Blinky never downloads model weights automatically. If a selected model disappears after configuration, refresh the model inventory and select an installed model again.
 
 
 ## Hardware-aware model recommendations
@@ -101,3 +101,19 @@ Recommendations are deliberately conservative and use total system RAM as a roug
 The free-space estimate measures the volume containing the current user's home directory, adds a 25% margin plus 2 GB, and is only an approximation. It cannot discover a custom Ollama `OLLAMA_MODELS` path configured in the separately running Ollama process. If models are stored on another drive, users must check that drive themselves. A low or unknown estimate never blocks installation; it warns before the user chooses to download.
 
 Simulator and evaluator recommendations may intentionally be the same on lower-memory machines. Using different models can reduce self-evaluation bias, but should not force users to install models their computer cannot reasonably run. Models are unloaded after generation in the current implementation; long context windows and other running applications can still increase memory pressure.
+
+
+## In-app Ollama model downloads
+
+The first-launch setup offers a two-step model download flow for the exact model IDs in `MODEL_RECOMMENDATION_CATALOG` only:
+
+1. **Check storage & prepare download** calls `POST /api/v1/local-ai/downloads/preflight`. This checks that Ollama is reachable, checks whether the model is already installed, and estimates free space on the API user's home volume. It does not start a download.
+2. The user reviews the estimated download size and any storage warning, then explicitly confirms with `POST /api/v1/local-ai/downloads` and `confirm_download: true`.
+3. Blinky calls Ollama's local `POST /api/pull` streaming API. Progress is polled from `GET /api/v1/local-ai/downloads/{job_id}`; cancellation is requested through `POST /api/v1/local-ai/downloads/{job_id}/cancel`.
+4. A completed transfer is not marked successful until Blinky confirms the exact model appears in the local Ollama model inventory.
+
+Only one model download may run at a time. Arbitrary model names, remote Ollama URLs, redirects, proxy use, and insecure registry options are not accepted. The pull runs in a bounded background thread, progress records are size-limited, and errors shown to the UI are generalized. Download jobs are held in process memory and expire after 30 minutes once terminal; restarting Blinky loses the displayed job record, but Ollama manages its own model layers and may resume a later pull.
+
+Cancellation closes the local pull stream when the worker observes the cancellation request. Ollama documents that interrupted pulls can resume on a later request. A cancel request may take up to the local HTTP read timeout to be observed.
+
+The disk preflight is advisory, not a guarantee: Blinky cannot discover a custom `OLLAMA_MODELS` path configured in the separately running Ollama process. A low or unknown reading requires a second explicit user action ("download anyway") rather than silently blocking or proceeding. No model is downloaded automatically, and no shell command is executed.
