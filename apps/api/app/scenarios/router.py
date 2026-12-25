@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.knowledge.models import KnowledgeChunk, KnowledgeDocument
 from app.scenarios.models import SimulationRun, TestScenario
-from app.scenarios.schemas import RunCreate, RunRead, ScenarioCreate, ScenarioRead, ScenarioUpdate
+from app.scenarios.schemas import RunCreate, RunRead, ScenarioCreate, ScenarioRead, ScenarioUpdate, TargetReply
 
 router = APIRouter(tags=["scenarios"])
 DbSession = Annotated[Session, Depends(get_db)]
@@ -152,9 +152,9 @@ def next_customer_turn(run_id: str, payload: TargetReply, db: DbSession):
         transcript = json.loads(run.transcript_json)
     except (TypeError, json.JSONDecodeError):
         raise HTTPException(status_code=500, detail="The stored simulation transcript is invalid.") from None
-    if not isinstance(transcript, list) or len(transcript) >= MAX_RUN_TRANSCRIPT_MESSAGES:
+    if not isinstance(transcript, list) or len(transcript) + 2 > MAX_RUN_TRANSCRIPT_MESSAGES:
         raise HTTPException(status_code=409, detail="This simulation has reached its turn limit.")
-    if not transcript or transcript[-1].get("role") != "customer":
+    if not transcript or not isinstance(transcript[-1], dict) or transcript[-1].get("role") != "customer":
         raise HTTPException(status_code=409, detail="A customer message must be awaiting a target reply.")
     scenario = db.get(TestScenario, run.scenario_id)
     profile = db.get(LocalAIProfile, 1)
