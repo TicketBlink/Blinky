@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     environment: str = Field(default="development", validation_alias=AliasChoices("ENVIRONMENT", "APP_ENV"))
     log_level: str = "INFO"
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
+    desktop_mode: bool = Field(default=False, validation_alias="BLINKY_DESKTOP_MODE")
+    desktop_api_token: str | None = Field(default=None, validation_alias="BLINKY_DESKTOP_TOKEN")
     database_url: str = "postgresql+psycopg://blinky:blinky_dev_only@localhost:5432/blinky"
     ollama_base_url: str = "http://localhost:11434"
     uploads_directory: str = Field(default="./local-data", validation_alias=AliasChoices("UPLOADS_DIRECTORY", "LOCAL_STORAGE_PATH"))
