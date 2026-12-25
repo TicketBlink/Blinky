@@ -5,13 +5,13 @@
   "identifier": "com.ticketblink.blinky",
   "build": {
     "beforeDevCommand": {
-      "script": "npm run dev:web",
+      "script": "python scripts/build-desktop-sidecar.py && npm run dev:web",
       "cwd": "../..",
       "wait": false
     },
     "devUrl": "http://localhost:3000",
     "beforeBuildCommand": {
-      "script": "npm run build:web && node scripts/prepare-desktop-frontend.mjs",
+      "script": "npm run build:web && node scripts/prepare-desktop-frontend.mjs && python scripts/build-desktop-sidecar.py",
       "cwd": "../.."
     },
     "frontendDist": "../web/out"

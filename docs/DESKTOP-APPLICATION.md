@@ -23,20 +23,20 @@ The frontend API client obtains the port and token only through the Tauri IPC co
 - macOS builds must run on macOS; Windows builds must run on Windows.
 - Ollama is installed separately. Model weights are not bundled.
 
-Install JavaScript dependencies from the repository root:
+Install JavaScript dependencies and the optional desktop Python packaging dependency from the repository root:
 
 ```bash
 npm install
+python -m pip install -e "apps/api[desktop]"
 ```
 
-Build the API sidecar from the repository root on the target operating system:
+The Tauri hooks automatically build the API sidecar on the target operating system. You can also build it explicitly with:
 
 ```bash
-python -m pip install -e "apps/api[desktop]"
-pyinstaller --noconfirm --clean --distpath apps/desktop/resources --workpath apps/api/build apps/api/desktop.spec
+npm run desktop:sidecar
 ```
 
-This must produce `apps/desktop/resources/blinky-api/blinky-api` on macOS or `apps/desktop/resources/blinky-api/blinky-api.exe` on Windows, alongside the PyInstaller `_internal` directory.
+The script must produce `apps/desktop/resources/blinky-api/blinky-api` on macOS or `apps/desktop/resources/blinky-api/blinky-api.exe` on Windows, alongside the PyInstaller `_internal` directory. The build is native to the operating system where it runs.
 
 ## Run and package
 
@@ -66,7 +66,7 @@ Do not distribute a desktop release until native builds and the end-to-end secur
 
 The Tauri v2 project is in `apps/desktop`. It uses a strict local-content policy, a single main window, and a minimal default capability. The shell starts the bundled API with a fresh 256-bit token, receives the child-bound ephemeral port through stdout, checks the authenticated `/health` endpoint, and only then exposes the API configuration through Tauri IPC. It kills and waits for the child process on exit.
 
-The root npm scripts are `desktop:dev` and `desktop:build`. The Tauri CLI is a free development dependency. Installer signing and notarization are not configured.
+The root npm scripts are `desktop:dev`, `desktop:build`, and `desktop:sidecar`. Both Tauri development and release hooks build the Python sidecar automatically after the desktop packaging dependency has been installed. The Tauri CLI is a free development dependency. Installer signing and notarization are not configured.
 
 
 The Tauri production build runs `scripts/prepare-desktop-frontend.mjs` after the Next.js export. The script calculates SHA-256 hashes for inline script blocks in each exported HTML file and inserts a Content Security Policy meta tag before the page scripts. This avoids granting blanket `unsafe-inline` permission to scripts. Inline styles remain allowed for framework styling; no remote script sources are permitted.
