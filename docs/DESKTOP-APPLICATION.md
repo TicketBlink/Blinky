@@ -55,7 +55,7 @@ The build produces the native platform's configured installer target (DMG on mac
 
 - No DMG or Windows installer is committed or claimed to have been built by this change.
 - The API sidecar and Tauri application have not yet been compiled or run in this environment.
-- The shell waits for the child to report its bound port and then performs an authenticated HTTP health check; a full end-to-end test must still verify migrations, uploads, app exit cleanup, and restart behavior.
+- The shell waits for the child to report its bound port and then performs an authenticated database-readiness check; a full end-to-end test must still verify migrations, uploads, app exit cleanup, and restart behavior.
 - The current frontend token bridge is available to JavaScript executing in the trusted desktop WebView. The CSP reduces remote script exposure, but a future security review must also assess dependency supply-chain risk and any local XSS before release.
 - The API chooses and binds its own ephemeral port before reporting readiness to the launcher. The launcher then checks the authenticated `/ready` endpoint (including a database query), allowing up to 120 seconds for first-launch migration and readiness work on slower machines. The launcher never sends its token to an unrelated process that has claimed a previously reserved port.
 - Unsigned installers may show Gatekeeper or SmartScreen warnings. Signing/notarization is not configured and must not be represented as complete.
