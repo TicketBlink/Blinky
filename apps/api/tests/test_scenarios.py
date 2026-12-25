@@ -61,7 +61,7 @@ def test_missing_scenario_returns_404_for_run(client: TestClient):
 def test_knowledge_faq_creates_source_linked_draft_scenarios_idempotently(client: TestClient):
     upload = client.post(
         "/api/v1/knowledge/documents",
-        files={"file": ("faq.txt", b"Where is my order?\\nTrack it online using your order number.", "text/plain")},
+        files={"file": ("faq.txt", b"Where is my order?\nTrack it online using your order number.", "text/plain")},
     )
     assert upload.status_code == 201
     generated = client.post("/api/v1/scenarios/from-knowledge")
