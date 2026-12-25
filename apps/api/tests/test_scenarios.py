@@ -9,7 +9,8 @@ from sqlalchemy.pool import StaticPool
 from app.db.base import Base
 from app.db.session import get_db
 from app.knowledge import models as knowledge_models  # noqa: F401
-from app.scenarios import models as scenario_models  # noqa: F401\nfrom app.local_ai import models as local_ai_models  # noqa: F401
+from app.scenarios import models as scenario_models  # noqa: F401
+from app.local_ai import models as local_ai_models  # noqa: F401
 from app.main import app
 
 engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
