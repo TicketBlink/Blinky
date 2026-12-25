@@ -117,3 +117,12 @@ Only one model download may run at a time. Arbitrary model names, remote Ollama 
 Cancellation closes the local pull stream when the worker observes the cancellation request. Ollama documents that interrupted pulls can resume on a later request. A cancel request may take up to the local HTTP read timeout to be observed.
 
 The disk preflight is advisory, not a guarantee: Blinky cannot discover a custom `OLLAMA_MODELS` path configured in the separately running Ollama process. A low or unknown reading requires a second explicit user action ("download anyway") rather than silently blocking or proceeding. No model is downloaded automatically, and no shell command is executed.
+
+
+## Model management and safe removal
+
+The dedicated `/models` screen lists models reported by the configured local Ollama runtime, including local storage size and last-modified time. Users can run the fixed local smoke test for any installed model, assign simulator and evaluator roles, and remove models they no longer need.
+
+Saving role assignments performs a bounded local smoke test for each distinct selected model before writing the profile. A model that cannot be loaded or returns no usable text is not saved. This check verifies that Ollama can load and generate with the model; it does not certify response quality or guarantee that the model is suitable for a particular workload.
+
+Model removal requires explicit confirmation in the UI and a confirmation flag in the API request. The API refuses to remove a model currently assigned to either role. Users must first assign and successfully smoke-test replacement models. Removal uses Ollama's local `DELETE /api/delete` endpoint, then refreshes inventory and reports success only after the model is absent. This removes Ollama model files only; it does not remove Blinky documents, scenarios, transcripts, reports, or backups.
