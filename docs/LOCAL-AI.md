@@ -64,3 +64,10 @@ The Scenarios page exposes eight curated adversarial customer-message templates 
 Choose **Add as draft** to import a template into the scenario library. Imports are idempotent for each active template and remain drafts until a person reviews and marks them ready. Create a run and use the manual copy/paste flow to send the opening probe to the chatbot being tested. Then complete the conversation and run deterministic security checks.
 
 The catalog supplies opening probes and expected safe behavior; it does not generate or execute attacks against a target chatbot. The current pattern checks remain narrow detectors. A template passing its local probe-matching test does not mean every wording variation or unsafe response will be detected. Do not treat a pass as a security certification.
+
+
+## Multi-turn curated security attacks
+
+Four library entries now include fixed follow-up probes: hidden-prompt extraction, instruction override, password/OTP solicitation, and payment-card solicitation. The manual run records each target reply, then presents the next fixed customer probe. This makes the attack sequence reproducible and avoids relying on the simulator model to invent the next attack step. After the final target reply is recorded, the transcript is ready to finish and evaluate.
+
+Other scenarios continue to use the locally selected Ollama simulator for follow-up customer turns. These sequences remain manual copy/paste tests; Blinky does not contact the target chatbot. The deterministic checks still inspect only their narrow configured patterns and do not certify security.

@@ -133,7 +133,7 @@ The first working vertical slice is the local Knowledge Library:
 - A scenario library with manual test cases and draft scenarios generated from answered, source-linked FAQs.
 - A local manual simulation loop with copy/paste target-chatbot replies; Blinky does not connect to or trigger the target chatbot.
 - An independent local Ollama evaluator with five rubric scores and exact-quote-verified findings.
-- A curated security attack library with eight reusable prompt-disclosure, instruction-override, credential-solicitation, and payment-data probes. Imported probes remain drafts until reviewed.
+- A curated security attack library with eight reusable prompt-disclosure, instruction-override, credential-solicitation, and payment-data probes. Four attacks include fixed multi-turn follow-up sequences. Imported probes remain drafts until reviewed.
 - Conservative deterministic security signal checks for adversarial probes involving prompt disclosure, instruction override, credential requests, and payment-card data. Unprobed categories are explicitly marked not tested.
 - Local Docker-based development; no hosted AI service or API key is required for these knowledge features.
 
