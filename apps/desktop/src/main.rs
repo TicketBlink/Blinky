@@ -74,9 +74,11 @@ fn sidecar_executable(resource_dir: &std::path::Path) -> PathBuf {
     resource_dir.join("blinky-api").join(name)
 }
 
-/// Read the actual port chosen by the child after it has bound its own socket.
-/// This avoids releasing a reserved port and racing another local process.
-fn capture_stderr(stderr: ChildStderr, token: String) -> (Arc<Mutex<String>>, thread::JoinHandle<()>) {
+/// Capture bounded startup diagnostics without writing them to disk.
+fn capture_stderr(
+    stderr: ChildStderr,
+    token: String,
+) -> (Arc<Mutex<String>>, thread::JoinHandle<()>) {
     const MAX_DIAGNOSTIC_BYTES: usize = 12 * 1024;
     let captured = Arc::new(Mutex::new(String::new()));
     let output = Arc::clone(&captured);
@@ -85,7 +87,7 @@ fn capture_stderr(stderr: ChildStderr, token: String) -> (Arc<Mutex<String>>, th
         for line in reader.lines() {
             match line {
                 Ok(line) => {
-                    let safe_line = line.replace(&token, "[redacted]");
+                    let safe_line = line.replace(token.as_str(), "[redacted]");
                     if let Ok(mut buffer) = output.lock() {
                         buffer.push_str(&safe_line);
                         buffer.push('\n');
@@ -116,6 +118,8 @@ fn startup_error(message: &str, diagnostics: &Arc<Mutex<String>>) -> String {
     }
 }
 
+/// Read the actual port chosen by the child after it has bound its own socket.
+/// This avoids releasing a reserved port and racing another local process.
 fn wait_for_api(child: &mut Child, stdout: ChildStdout, token: &str) -> Result<u16, String> {
     let (sender, receiver) = mpsc::channel();
     thread::spawn(move || {
