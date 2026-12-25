@@ -7,9 +7,10 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.db.session import get_db
+from app.knowledge.chunking import split_text
 from app.knowledge.extraction import ExtractionError, extract_text
-from app.knowledge.models import KnowledgeDocument
-from app.knowledge.schemas import KnowledgeDocumentDetail, KnowledgeDocumentRead
+from app.knowledge.models import KnowledgeChunk, KnowledgeDocument
+from app.knowledge.schemas import KnowledgeChunkRead, KnowledgeDocumentDetail, KnowledgeDocumentRead
 from app.knowledge.storage import safe_original_filename, store_upload
 
 router = APIRouter(prefix="/knowledge/documents", tags=["knowledge"])
@@ -23,6 +24,18 @@ def get_upload_directory() -> Path:
 @router.get("", response_model=list[KnowledgeDocumentRead])
 def list_documents(db: DbSession) -> list[KnowledgeDocument]:
     statement = select(KnowledgeDocument).order_by(KnowledgeDocument.created_at.desc())
+    return list(db.scalars(statement).all())
+
+
+@router.get("/{document_id}/chunks", response_model=list[KnowledgeChunkRead])
+def list_document_chunks(document_id: str, db: DbSession) -> list[KnowledgeChunk]:
+    if db.get(KnowledgeDocument, document_id) is None:
+        raise HTTPException(status_code=404, detail="Knowledge document not found.")
+    statement = (
+        select(KnowledgeChunk)
+        .where(KnowledgeChunk.document_id == document_id)
+        .order_by(KnowledgeChunk.chunk_index.asc())
+    )
     return list(db.scalars(statement).all())
 
 
@@ -63,6 +76,13 @@ async def upload_document(
 
     try:
         db.add(document)
+        db.flush()
+        if document.extracted_text:
+            chunks = [
+                KnowledgeChunk(document_id=document.id, **chunk)
+                for chunk in split_text(document.extracted_text)
+            ]
+            db.add_all(chunks)
         db.commit()
         db.refresh(document)
         return document
