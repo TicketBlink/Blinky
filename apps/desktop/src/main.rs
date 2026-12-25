@@ -171,7 +171,8 @@ fn wait_for_api(child: &mut Child, stdout: ChildStdout, token: &str) -> Result<u
         }
     });
 
-    // First launch may need to initialize a fresh SQLite database and apply several migrations.\n    // Allow slower disks and security-scanned Windows installations enough time to finish.\n    let startup_deadline = Instant::now() + Duration::from_secs(120);
+    // First launch may need to initialize a fresh SQLite database and apply several migrations.
+    // Allow slower disks and security-scanned Windows installations enough time to finish.\n    let startup_deadline = Instant::now() + Duration::from_secs(120);
     let port = loop {
         if let Some(status) = child.try_wait().map_err(|_| "Could not inspect the local API process.".to_string())? {
             return Err(format!("The local API process exited during startup ({status}). Check the bundled API resources."));
