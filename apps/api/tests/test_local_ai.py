@@ -83,3 +83,28 @@ def test_smoke_test_rejects_uninstalled_model(monkeypatch) -> None:
         pass
     else:
         raise AssertionError("Expected uninstalled model to be rejected")
+
+
+def test_customer_turn_generation_uses_bounded_json_prompt(monkeypatch) -> None:
+    import app.local_ai.client as client
+
+    monkeypatch.setattr(client, "list_local_models", lambda: {
+        "available": True, "models": [{"name": "simulator:8b"}]
+    })
+    captured = {}
+    def fake_request(base_url, path, payload, **kwargs):
+        captured.update(payload)
+        return {"response": '{"message":"Could you explain the return window?"}'}
+    monkeypatch.setattr(client, "_request_json", fake_request)
+    monkeypatch.setattr(client, "get_settings", lambda: type("Settings", (), {"ollama_base_url": "http://localhost:11434"})())
+
+    message = client.generate_customer_turn(
+        "simulator:8b",
+        {"customer_goal": "Understand returns", "opening_message": "Can I return this?"},
+        [{"role": "customer", "content": "Can I return this?"}, {"role": "target", "content": "Yes, within 30 days."}],
+    )
+    assert message == "Could you explain the return window?"
+    assert captured["stream"] is False
+    assert captured["format"] == "json"
+    assert captured["options"]["num_predict"] == 180
+    assert "You have no tools" in captured["prompt"]
