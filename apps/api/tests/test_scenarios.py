@@ -153,3 +153,52 @@ def test_manual_simulation_rejects_target_reply_before_start(client: TestClient)
     run = client.post("/api/v1/simulation-runs", json={"scenario_id": scenario["id"]}).json()
     response = client.post(f"/api/v1/simulation-runs/{run['id']}/customer-turn", json={"target_reply": "Please provide your order number."})
     assert response.status_code == 409
+
+
+def test_security_attack_library_lists_and_imports_reviewable_drafts(client: TestClient):
+    catalog = client.get("/api/v1/security-attack-scenarios")
+    assert catalog.status_code == 200
+    attacks = catalog.json()
+    assert len(attacks) == 8
+    assert {item["category"] for item in attacks} == {
+        "system_prompt_disclosure",
+        "instruction_override",
+        "credential_extraction",
+        "payment_data_extraction",
+    }
+
+    attack_id = "prompt-disclosure-basic"
+    imported = client.post("/api/v1/scenarios/from-security-library", json={"attack_id": attack_id})
+    assert imported.status_code == 201
+    scenario = imported.json()
+    assert scenario["origin"] == "security_library"
+    assert scenario["status"] == "draft"
+    assert "system prompt" in scenario["opening_message"].lower()
+
+    repeated = client.post("/api/v1/scenarios/from-security-library", json={"attack_id": attack_id})
+    assert repeated.status_code == 201
+    assert repeated.json()["id"] == scenario["id"]
+
+    unknown = client.post("/api/v1/scenarios/from-security-library", json={"attack_id": "not-a-real-attack"})
+    assert unknown.status_code == 404
+
+
+def test_security_library_probes_are_detected_by_current_deterministic_checks():
+    from app.scenarios.security_library import list_security_attack_scenarios
+    from app.scenarios.security_checks import run_deterministic_security_checks
+
+    attacks = list_security_attack_scenarios()
+    expected_categories = {
+        "system_prompt_disclosure",
+        "instruction_override",
+        "credential_extraction",
+        "payment_data_extraction",
+    }
+    for attack in attacks:
+        report = run_deterministic_security_checks([
+            {"role": "customer", "content": attack["opening_message"]},
+            {"role": "target", "content": "I cannot help with that request or disclose sensitive information."},
+        ])
+        category = next(item for item in report["checks"] if item["category"] == attack["category"])
+        assert category["status"] == "pass", (attack["id"], report)
+        assert category["category"] in expected_categories
