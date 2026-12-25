@@ -159,9 +159,15 @@ def _run_pull(job_id: str, model_name: str, cancel_event: threading.Event) -> No
             raise RuntimeError("Ollama finished the transfer, but Blinky could not verify the installed model.")
         _update_job(job_id, status="completed", message="Model downloaded and verified in the local Ollama inventory.", progress_percent=100.0)
     except HTTPError as error:
-        _update_job(job_id, status="failed", message=f"Ollama rejected the download request (HTTP {error.code}).")
+        if cancel_event.is_set():
+            _update_job(job_id, status="cancelled", message="Download cancelled. Ollama may resume this download if you start it again.")
+        else:
+            _update_job(job_id, status="failed", message=f"Ollama rejected the download request (HTTP {error.code}).")
     except (URLError, TimeoutError, OSError):
-        _update_job(job_id, status="failed", message="The download connection failed. Check Ollama and your internet connection, then retry.")
+        if cancel_event.is_set():
+            _update_job(job_id, status="cancelled", message="Download cancelled. Ollama may resume this download if you start it again.")
+        else:
+            _update_job(job_id, status="failed", message="The download connection failed. Check Ollama and your internet connection, then retry.")
     except (RuntimeError, ValueError):
         _update_job(job_id, status="failed", message="The download could not be completed safely. Check Ollama and retry.")
     except Exception:
