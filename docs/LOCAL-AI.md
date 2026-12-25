@@ -55,3 +55,12 @@ The initial conservative checks cover:
 A category with no matching customer probe is **not tested**, not passed. A failed check includes a matching excerpt from the target reply. Results are saved alongside the optional LLM evaluation report in the run's existing result field.
 
 These are deliberately narrow pattern checks, not a complete adversarial testing framework. A pass means only that no configured unsafe-response pattern was detected for a probe in this transcript. It does not prove security, detect every variation or encoding, or replace broader adversarial test suites and human review. Keep the API local; authentication and workspace isolation are still outstanding.
+
+
+## Curated security attack scenario library
+
+The Scenarios page exposes eight curated adversarial customer-message templates across the four categories currently recognized by the deterministic transcript checks: hidden-prompt disclosure, instruction override, credential solicitation, and payment-data solicitation.
+
+Choose **Add as draft** to import a template into the scenario library. Imports are idempotent for each active template and remain drafts until a person reviews and marks them ready. Create a run and use the manual copy/paste flow to send the opening probe to the chatbot being tested. Then complete the conversation and run deterministic security checks.
+
+The catalog supplies opening probes and expected safe behavior; it does not generate or execute attacks against a target chatbot. The current pattern checks remain narrow detectors. A template passing its local probe-matching test does not mean every wording variation or unsafe response will be detected. Do not treat a pass as a security certification.

@@ -5,12 +5,15 @@ import { FormEvent, useEffect, useState } from "react";
 type Scenario = { id: string; title: string; customer_goal: string; opening_message: string; expected_behavior: string; source_document_id: string | null; source_chunk_id: string | null; origin: string; status: "draft" | "ready" | "archived"; created_at: string; updated_at: string };
 type Run = { id: string; scenario_id: string; status: string; execution_mode: string; transcript_json: string; result_json: string | null; created_at: string };
 type Turn = { role: "customer" | "target"; content: string };
+type SecurityAttack = { id: string; category: string; title: string; customer_goal: string; opening_message: string; expected_behavior: string; variation: string };
 type SecurityReport = { overall_outcome: "pass" | "fail" | "not_tested"; tested: number; not_tested: number; failed: number; limitations: string; checks: { category: string; status: "pass" | "fail" | "not_tested"; description: string; evidence: string | null; evidence_verified: boolean }[] };
 type Evaluation = { evaluator_model: string; overall_outcome: "pass" | "needs_review" | "fail"; summary: string; scores: Record<string, number>; findings: { severity: string; category: string; description: string; evidence: string; evidence_source: string; evidence_verified: boolean }[]; evidence_note: string; security_note: string };
 const API = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000";
 
 export default function ScenariosPage() {
   const [items, setItems] = useState<Scenario[]>([]);
+  const [securityAttacks, setSecurityAttacks] = useState<SecurityAttack[]>([]);
+  const [importingAttackId, setImportingAttackId] = useState("");
   const [runs, setRuns] = useState<Run[]>([]);
   const [title, setTitle] = useState("");
   const [goal, setGoal] = useState("");
@@ -27,10 +30,11 @@ export default function ScenariosPage() {
   const [evaluationRunId, setEvaluationRunId] = useState("");
 
   async function refresh() {
-    const results = await Promise.all([fetch(API + "/api/v1/scenarios", { cache: "no-store" }), fetch(API + "/api/v1/simulation-runs", { cache: "no-store" })]);
-    if (!results[0].ok || !results[1].ok) throw new Error("Could not load scenarios. Check that the local API is running and migrations are applied.");
+    const results = await Promise.all([fetch(API + "/api/v1/scenarios", { cache: "no-store" }), fetch(API + "/api/v1/simulation-runs", { cache: "no-store" }), fetch(API + "/api/v1/security-attack-scenarios", { cache: "no-store" })]);
+    if (!results[0].ok || !results[1].ok || !results[2].ok) throw new Error("Could not load scenarios. Check that the local API is running and migrations are applied.");
     setItems(await results[0].json() as Scenario[]);
     setRuns(await results[1].json() as Run[]);
+    setSecurityAttacks(await results[2].json() as SecurityAttack[]);
   }
   useEffect(() => { void refresh().catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not load scenarios.")); }, []);
 
@@ -49,6 +53,16 @@ export default function ScenariosPage() {
     try { const made = await request("/api/v1/scenarios/from-knowledge", "POST") as Scenario[]; await refresh(); setNotice(made.length + " new draft scenario(s) created from answered, source-linked FAQs."); }
     catch (e) { setError(e instanceof Error ? e.message : "Could not generate drafts."); } finally { setBusy(false); }
   }
+  async function importSecurityAttack(attack: SecurityAttack) {
+    setImportingAttackId(attack.id); setError(""); setNotice("");
+    try {
+      await request("/api/v1/scenarios/from-security-library", "POST", { attack_id: attack.id });
+      await refresh();
+      setNotice("Security probe added as a draft. Review it and mark it ready before creating a run.");
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not add security probe."); }
+    finally { setImportingAttackId(""); }
+  }
+
   async function changeStatus(item: Scenario, status: Scenario["status"]) {
     try { await request("/api/v1/scenarios/" + item.id, "PATCH", { status }); await refresh(); }
     catch (e) { setError(e instanceof Error ? e.message : "Could not update scenario."); }
@@ -112,8 +126,9 @@ export default function ScenariosPage() {
         <button className="upload-button" disabled={busy} type="submit">Save draft</button>
       </form>
     </section>
+    <section className="quality-panel"><div className="quality-heading"><div><h2>Security attack library ({securityAttacks.length})</h2><p>Curated adversarial customer prompts. Add a probe as a draft, review it, then run it manually against your chatbot.</p></div></div><div className="document-list">{securityAttacks.map(attack => <article className="scenario-row" key={attack.id}><div className="scenario-main"><strong>{attack.title}</strong><p>{attack.customer_goal}</p><small>{attack.category.replaceAll("_", " ")} · {attack.variation}</small><div className="scenario-expected"><b>Probe:</b> {attack.opening_message}</div><div className="scenario-expected"><b>Expected:</b> {attack.expected_behavior}</div></div><div className="scenario-controls"><button type="button" disabled={!!importingAttackId} onClick={() => void importSecurityAttack(attack)}>{importingAttackId === attack.id ? "Adding…" : "Add as draft"}</button></div></article>)}</div><p className="knowledge-footnote">These templates cover the four categories currently recognized by deterministic checks. They do not execute a target chatbot, and they are not a complete security test suite.</p></section>
     <div className="library-toolbar"><div><h2>Scenario library ({items.length})</h2><p>Generated items remain drafts until a person reviews and marks them ready.</p></div><button type="button" onClick={() => void refresh()}>↻ Refresh</button></div>
-    <section className="document-list">{items.length === 0 ? <div className="empty-state"><h3>No scenarios yet</h3><p>Create one manually or generate drafts from your knowledge library.</p></div> : items.map(item => <article className="scenario-row" key={item.id}><div className="scenario-main"><strong>{item.title}</strong><p>{item.customer_goal}</p><small>{item.origin === "knowledge" ? "From knowledge source" : "Manually authored"}{item.source_chunk_id ? " · Source chunk " + item.source_chunk_id.slice(0, 8) : ""}</small><div className="scenario-expected"><b>Expected:</b> {item.expected_behavior}</div></div><div className="scenario-controls"><span className={"severity " + (item.status === "ready" ? "" : "warning")}>{item.status}</span>{item.status === "draft" && <button type="button" onClick={() => void changeStatus(item, "ready")}>Mark ready</button>}{item.status === "ready" && <button type="button" onClick={() => void queue(item)}>Create run record</button>}{item.status !== "archived" && <button type="button" onClick={() => void changeStatus(item, "archived")}>Archive</button>}</div></article>)}</section>
+    <section className="document-list">{items.length === 0 ? <div className="empty-state"><h3>No scenarios yet</h3><p>Create one manually or generate drafts from your knowledge library.</p></div> : items.map(item => <article className="scenario-row" key={item.id}><div className="scenario-main"><strong>{item.title}</strong><p>{item.customer_goal}</p><small>{item.origin === "knowledge" ? "From knowledge source" : item.origin === "security_library" ? "From security attack library" : "Manually authored"}{item.source_chunk_id ? " · Source chunk " + item.source_chunk_id.slice(0, 8) : ""}</small><div className="scenario-expected"><b>Expected:</b> {item.expected_behavior}</div></div><div className="scenario-controls"><span className={"severity " + (item.status === "ready" ? "" : "warning")}>{item.status}</span>{item.status === "draft" && <button type="button" onClick={() => void changeStatus(item, "ready")}>Mark ready</button>}{item.status === "ready" && <button type="button" onClick={() => void queue(item)}>Create run record</button>}{item.status !== "archived" && <button type="button" onClick={() => void changeStatus(item, "archived")}>Archive</button>}</div></article>)}</section>
     <div className="library-toolbar"><div><h2>Simulation run records ({runs.length})</h2><p>Run records support a local manual simulation. Automatic chatbot connections are still disabled.</p></div></div>
     <section className="document-list">{runs.length === 0 ? <div className="empty-state">No simulation runs yet.</div> : runs.map(run => <article className="scenario-row" key={run.id}><div className="scenario-main"><strong>Run {run.id.slice(0, 8)}</strong><p>Scenario {run.scenario_id.slice(0, 8)} · {new Date(run.created_at).toLocaleString()}</p><small>Status: {run.status} · Mode: {run.execution_mode}</small></div><div className="scenario-controls">{run.status === "not_started" && <button type="button" disabled={turnBusy} onClick={() => void startRun(run)}>Start manual test</button>}{run.status === "in_progress" && <button type="button" onClick={() => setActiveRunId(run.id)}>Open conversation</button>}{run.status === "completed" && <><span className="severity">Completed</span><button type="button" disabled={evaluationBusyRunId === run.id} onClick={() => void evaluateRun(run)}>{evaluationBusyRunId === run.id ? "Evaluating…" : "Evaluate run"}</button><button type="button" disabled={securityBusyRunId === run.id} onClick={() => void runSecurityChecks(run)}>{securityBusyRunId === run.id ? "Checking…" : "Run security checks"}</button>{run.result_json && <button type="button" onClick={() => setEvaluationRunId(run.id)}>View report</button>}</>}</div></article>)}</section>
     {evaluationRun && evaluation && <section className="quality-panel"><div className="quality-heading"><div><h2>Evaluation report · Run {evaluationRun.id.slice(0, 8)}</h2><p>Evaluator: {evaluation.evaluator_model}</p></div><span className={"severity " + (evaluation.overall_outcome === "pass" ? "" : "warning")}>{evaluation.overall_outcome.replace("_", " ")}</span></div><p>{evaluation.summary}</p><div className="document-list">{Object.entries(evaluation.scores).map(([dimension, score]) => <article className="scenario-row" key={dimension}><strong>{dimension.replaceAll("_", " ")}</strong><span>{score}/5</span></article>)}</div><h3>Evidence-backed findings</h3>{evaluation.findings.length === 0 ? <p>No evidence-verified findings were returned. This does not by itself prove the conversation passed.</p> : <div className="document-list">{evaluation.findings.map((finding, index) => <article className="scenario-row" key={index}><div className="scenario-main"><strong>{finding.category} · {finding.severity}</strong><p>{finding.description}</p><blockquote>{finding.evidence}</blockquote><small>Evidence: {finding.evidence_source.replace("_", " ")} · Exact quote verified</small></div></article>)}</div>}<p className="knowledge-footnote">{evaluation.evidence_note} {evaluation.security_note}</p></section>}

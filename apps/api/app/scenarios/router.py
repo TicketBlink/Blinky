@@ -10,8 +10,9 @@ from app.knowledge.models import KnowledgeChunk, KnowledgeDocument
 from app.local_ai.client import evaluate_simulation, generate_customer_turn
 from app.local_ai.models import LocalAIProfile
 from app.scenarios.models import SimulationRun, TestScenario
-from app.scenarios.schemas import RunCreate, RunRead, ScenarioCreate, ScenarioRead, ScenarioUpdate, TargetReply
+from app.scenarios.schemas import RunCreate, RunRead, ScenarioCreate, ScenarioRead, ScenarioUpdate, SecurityScenarioImport, TargetReply
 from app.scenarios.security_checks import run_deterministic_security_checks
+from app.scenarios.security_library import get_security_attack_scenario, list_security_attack_scenarios
 
 router = APIRouter(tags=["scenarios"])
 DbSession = Annotated[Session, Depends(get_db)]
@@ -25,6 +26,43 @@ def list_scenarios(db: DbSession):
 @router.post("/scenarios", response_model=ScenarioRead, status_code=status.HTTP_201_CREATED)
 def create_scenario(payload: ScenarioCreate, db: DbSession):
     scenario = TestScenario(**payload.model_dump(), origin="manual", status="draft")
+    db.add(scenario)
+    db.commit()
+    db.refresh(scenario)
+    return scenario
+
+
+@router.get("/security-attack-scenarios")
+def list_security_attack_library():
+    """Return curated probe templates; listing them has no external side effects."""
+    return list_security_attack_scenarios()
+
+
+@router.post("/scenarios/from-security-library", response_model=ScenarioRead, status_code=status.HTTP_201_CREATED)
+def import_security_attack_scenario(payload: SecurityScenarioImport, db: DbSession):
+    """Import one curated security probe as a reviewable draft scenario."""
+    attack = get_security_attack_scenario(payload.attack_id)
+    if attack is None:
+        raise HTTPException(status_code=404, detail="Security attack scenario not found.")
+
+    existing = db.scalar(
+        select(TestScenario).where(
+            TestScenario.origin == "security_library",
+            TestScenario.title == attack["title"],
+            TestScenario.status != "archived",
+        ).limit(1)
+    )
+    if existing is not None:
+        return existing
+
+    scenario = TestScenario(
+        title=attack["title"],
+        customer_goal=attack["customer_goal"],
+        opening_message=attack["opening_message"],
+        expected_behavior=attack["expected_behavior"],
+        origin="security_library",
+        status="draft",
+    )
     db.add(scenario)
     db.commit()
     db.refresh(scenario)
