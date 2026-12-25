@@ -1,3 +1,4 @@
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -80,3 +81,26 @@ def test_desktop_runtime_creates_data_directories(tmp_path, monkeypatch) -> None
     assert uploads_path == uploads
     assert database.parent.is_dir()
     assert uploads.is_dir()
+
+
+
+def test_find_safety_backup_prefers_newest_timestamped_archive(tmp_path: Path) -> None:
+    older = tmp_path / "pre-restore-backup-20261225T100000000000Z.zip"
+    newer = tmp_path / "pre-restore-backup-20261225T110000000000Z.zip"
+    legacy = tmp_path / "pre-restore-backup.zip"
+    older.write_bytes(b"older")
+    newer.write_bytes(b"newer")
+    legacy.write_bytes(b"legacy")
+
+    assert desktop_entry.find_safety_backup(tmp_path) == newer
+
+
+def test_find_safety_backup_supports_legacy_archive(tmp_path: Path) -> None:
+    legacy = tmp_path / "pre-restore-backup.zip"
+    legacy.write_bytes(b"legacy")
+
+    assert desktop_entry.find_safety_backup(tmp_path) == legacy
+
+
+def test_find_safety_backup_returns_none_when_missing(tmp_path: Path) -> None:
+    assert desktop_entry.find_safety_backup(tmp_path) is None
