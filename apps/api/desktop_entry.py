@@ -50,6 +50,9 @@ def prepare_desktop_runtime() -> tuple[int, Path]:
 
     database_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     uploads_path.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if os.name != "nt":
+        os.chmod(database_path.parent, 0o700)
+        os.chmod(uploads_path, 0o700)
     return port, uploads_path
 
 
