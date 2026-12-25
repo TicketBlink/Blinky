@@ -15,6 +15,7 @@ Only plain HTTP on explicitly approved local hostnames is accepted. Remote hostn
 ## Endpoints
 
 - `GET /api/v1/local-ai/models` — runtime availability and installed-model metadata.
+- `GET /api/v1/local-ai/recommendations` — conservative simulator/evaluator model suggestions and best-effort free-space check.
 - `GET /api/v1/local-ai/diagnostics` — best-effort Ollama executable detection, server reachability, version, model count, and next-step guidance.
 - `POST /api/v1/local-ai/test` — one fixed smoke-test prompt against an installed model.
 - `GET /api/v1/local-ai/profile` — current simulator/evaluator model selections.
@@ -89,3 +90,14 @@ The runtime diagnostics distinguish:
 - **Not detected:** the API is unreachable and the executable was not found on PATH. Install/open Ollama, or restart Blinky if Ollama is already installed but its PATH was not inherited.
 
 If Ollama is running but no models appear, install a model through Ollama first. Blinky intentionally does not download multi-gigabyte model weights automatically. If a selected model disappears after configuration, refresh the model inventory and select an installed model again.
+
+
+## Hardware-aware model recommendations
+
+The first-launch guide currently recommends Qwen 3.5 tags from the official Ollama library: `qwen3.5:0.8b`, `qwen3.5:2b`, `qwen3.5:4b`, `qwen3.5:9b`, and `qwen3.5:27b`. Download-size ranges are based on the official tag catalogue and should be refreshed when that catalogue changes: https://ollama.com/library/qwen3.5/tags
+
+Recommendations are deliberately conservative and use total system RAM as a rough starting point. They are not compatibility guarantees. The UI shows the exact `ollama pull` command, but does not execute it or download model weights. Users must run the command themselves and then use the model smoke test.
+
+The free-space estimate measures the volume containing the current user's home directory, adds a 25% margin plus 2 GB, and is only an approximation. It cannot discover a custom Ollama `OLLAMA_MODELS` path configured in the separately running Ollama process. If models are stored on another drive, users must check that drive themselves. A low or unknown estimate never blocks installation; it warns before the user chooses to download.
+
+Simulator and evaluator recommendations may intentionally be the same on lower-memory machines. Using different models can reduce self-evaluation bias, but should not force users to install models their computer cannot reasonably run. Models are unloaded after generation in the current implementation; long context windows and other running applications can still increase memory pressure.

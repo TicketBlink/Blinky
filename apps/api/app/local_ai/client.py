@@ -63,7 +63,9 @@ def _request_json(base_url: str, path: str, payload: dict | None = None, timeout
     try:
         with opener.open(request, timeout=timeout) as response:
             raw = response.read(limit + 1)
-    except (HTTPError, URLError, TimeoutError, OSError):
+    except HTTPError as error:
+        raise OllamaHTTPError(error.code) from None
+    except (URLError, TimeoutError, OSError):
         raise RuntimeError("Ollama is unavailable or did not respond safely.") from None
     if len(raw) > limit:
         raise RuntimeError("Ollama response exceeded the allowed size.")
@@ -497,4 +499,73 @@ def get_device_diagnostics() -> dict:
         "memory_tier": tier,
         "recommendation": recommendation,
         "limitations": "System memory is not dedicated GPU memory. This estimate cannot guarantee a model will load or run quickly; test the exact model in Ollama.",
+    }
+
+
+MODEL_RECOMMENDATION_CATALOG = {
+    "qwen3.5:0.8b": {"size_min_gb": 1.2, "size_max_gb": 1.3, "parameters": "0.8B", "description": "Smallest starter option for basic customer-turn simulation and lightweight evaluation."},
+    "qwen3.5:2b": {"size_min_gb": 2.7, "size_max_gb": 3.1, "parameters": "2B", "description": "Lightweight option for everyday simulation on entry-level hardware."},
+    "qwen3.5:4b": {"size_min_gb": 3.3, "size_max_gb": 4.0, "parameters": "4B", "description": "Balanced starting point for customer simulation and basic evaluation."},
+    "qwen3.5:9b": {"size_min_gb": 6.6, "size_max_gb": 7.6, "parameters": "9B", "description": "Stronger evaluator option when the computer has enough memory."},
+    "qwen3.5:27b": {"size_min_gb": 17.0, "size_max_gb": 20.0, "parameters": "27B", "description": "Higher-capability evaluator option for high-memory computers."},
+}
+
+
+def get_model_recommendations() -> dict:
+    """Recommend conservative local models; estimate free space without downloading anything."""
+    import shutil
+    from pathlib import Path
+
+    device = get_device_diagnostics()
+    memory = device["system_memory_gb"]
+    if memory is None:
+        simulator, evaluator, tier = "qwen3.5:0.8b", "qwen3.5:0.8b", "unknown"
+        note = "Memory could not be detected. Start with the smallest option and verify it with a smoke test."
+    elif memory < 8:
+        simulator, evaluator, tier = "qwen3.5:0.8b", "qwen3.5:0.8b", "limited"
+        note = "Use one small model for both roles. Different models can reduce evaluator bias, but may exceed this device's memory."
+    elif memory < 16:
+        simulator, evaluator, tier = "qwen3.5:2b", "qwen3.5:2b", "entry"
+        note = "Start with one 2B model for both roles. Try a larger evaluator only after the smoke test and real workload checks."
+    elif memory < 24:
+        simulator, evaluator, tier = "qwen3.5:4b", "qwen3.5:4b", "standard"
+        note = "Start with a 4B model for both roles. A separate larger evaluator may be possible, but test it before relying on it."
+    elif memory < 48:
+        simulator, evaluator, tier = "qwen3.5:4b", "qwen3.5:9b", "enhanced"
+        note = "A smaller simulator and larger evaluator are a reasonable starting pair. Models are unloaded after each generation, but system memory and context still matter."
+    else:
+        simulator, evaluator, tier = "qwen3.5:9b", "qwen3.5:27b", "high_memory"
+        note = "A 9B simulator and 27B evaluator are possible starting points. Verify each model with a smoke test; long contexts require substantially more memory."
+    names = list(dict.fromkeys((simulator, evaluator)))
+    selected = []
+    for name in names:
+        item = MODEL_RECOMMENDATION_CATALOG[name]
+        selected.append({"name": name, **item, "download_command": f"ollama pull {name}", "library_url": f"https://ollama.com/library/{name.split(':', 1)[0]}"})
+    total_size = sum(item["size_max_gb"] for item in selected)
+    required_gb = round(total_size * 1.25 + 2.0, 1)
+    free_gb = None
+    try:
+        free_gb = round(shutil.disk_usage(Path.home()).free / (1024 ** 3), 1)
+    except (OSError, AttributeError):
+        pass
+    if free_gb is None:
+        disk_status = "unknown"
+        disk_message = "Free space could not be checked. Verify the Ollama model-storage drive before downloading."
+    elif free_gb >= required_gb:
+        disk_status = "likely_enough"
+        disk_message = "The home-directory volume appears to have enough free space for the recommended models plus a safety margin."
+    else:
+        disk_status = "low"
+        disk_message = "The home-directory volume may not have enough free space for all recommended models. Free space or check your Ollama model-storage location before downloading."
+    return {
+        "memory_tier": tier, "system_memory_gb": memory,
+        "simulator_model": simulator, "evaluator_model": evaluator, "models": selected,
+        "estimated_combined_download_gb": round(total_size, 1),
+        "recommended_free_space_gb": required_gb, "home_volume_free_gb": free_gb,
+        "disk_status": disk_status, "disk_message": disk_message,
+        "disk_check_limitation": "The check measures the volume containing the current user's home directory. If Ollama uses a custom OLLAMA_MODELS directory on another drive, check that drive separately.",
+        "recommendation_note": note,
+        "catalog_source": "https://ollama.com/library/qwen3.5/tags",
+        "catalog_checked_on": "2026-12-26",
+        "safety_note": "These are starting suggestions, not compatibility guarantees. Model size, quantization, context length, concurrent apps, and hardware acceleration affect actual memory use. Blinky does not download models.",
     }

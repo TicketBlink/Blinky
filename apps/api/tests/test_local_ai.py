@@ -252,3 +252,55 @@ def test_device_diagnostics_handles_unavailable_memory(monkeypatch) -> None:
     result = client.get_device_diagnostics()
     assert result["system_memory_gb"] is None
     assert result["memory_tier"] == "unknown"
+
+
+
+def test_model_recommendations_use_conservative_hardware_tiers(monkeypatch) -> None:
+    import shutil
+    import app.local_ai.client as client
+    monkeypatch.setattr(client, "get_device_diagnostics", lambda: {"system_memory_gb": 28.0})
+    monkeypatch.setattr(shutil, "disk_usage", lambda _: type("Usage", (), {"free": 100 * 1024 ** 3})())
+    result = client.get_model_recommendations()
+    assert result["simulator_model"] == "qwen3.5:4b"
+    assert result["evaluator_model"] == "qwen3.5:9b"
+    assert result["disk_status"] == "likely_enough"
+    assert result["recommended_free_space_gb"] > result["estimated_combined_download_gb"]
+    assert result["catalog_source"].startswith("https://ollama.com/")
+
+
+def test_model_recommendations_warn_when_disk_space_is_low(monkeypatch) -> None:
+    import shutil
+    import app.local_ai.client as client
+    monkeypatch.setattr(client, "get_device_diagnostics", lambda: {"system_memory_gb": 8.0})
+    monkeypatch.setattr(shutil, "disk_usage", lambda _: type("Usage", (), {"free": 1 * 1024 ** 3})())
+    result = client.get_model_recommendations()
+    assert result["disk_status"] == "low"
+    assert result["simulator_model"] == result["evaluator_model"] == "qwen3.5:2b"
+
+
+def test_model_recommendations_handle_unknown_memory_and_disk(monkeypatch) -> None:
+    import shutil
+    import app.local_ai.client as client
+    monkeypatch.setattr(client, "get_device_diagnostics", lambda: {"system_memory_gb": None})
+    monkeypatch.setattr(shutil, "disk_usage", lambda _: (_ for _ in ()).throw(OSError("unavailable")))
+    result = client.get_model_recommendations()
+    assert result["memory_tier"] == "unknown"
+    assert result["disk_status"] == "unknown"
+    assert result["simulator_model"] == "qwen3.5:0.8b"
+
+
+def test_ollama_http_errors_preserve_status_for_safe_handling(monkeypatch) -> None:
+    from urllib.error import HTTPError
+    import app.local_ai.client as client
+
+    class FailingOpener:
+        def open(self, request, timeout):
+            raise HTTPError(request.full_url, 500, "server error", {}, None)
+
+    monkeypatch.setattr(client, "build_opener", lambda *args, **kwargs: FailingOpener())
+    try:
+        client._request_json("http://localhost:11434", "/api/version")
+    except client.OllamaHTTPError as exc:
+        assert exc.status_code == 500
+    else:
+        raise AssertionError("Expected an Ollama HTTP error with its status code")
