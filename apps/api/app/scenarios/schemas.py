@@ -1,0 +1,49 @@
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class ScenarioCreate(BaseModel):
+    title: str = Field(min_length=3, max_length=200)
+    customer_goal: str = Field(min_length=3, max_length=4000)
+    opening_message: str = Field(min_length=1, max_length=4000)
+    expected_behavior: str = Field(min_length=3, max_length=4000)
+
+
+class ScenarioUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=3, max_length=200)
+    customer_goal: str | None = Field(default=None, min_length=3, max_length=4000)
+    opening_message: str | None = Field(default=None, min_length=1, max_length=4000)
+    expected_behavior: str | None = Field(default=None, min_length=3, max_length=4000)
+    status: Literal["draft", "ready", "archived"] | None = None
+
+
+class ScenarioRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    title: str
+    customer_goal: str
+    opening_message: str
+    expected_behavior: str
+    source_document_id: str | None
+    source_chunk_id: str | None
+    origin: str
+    status: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class RunCreate(BaseModel):
+    scenario_id: str
+
+
+class RunRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    scenario_id: str
+    status: str
+    execution_mode: str
+    transcript_json: str
+    result_json: str | None
+    created_at: datetime
