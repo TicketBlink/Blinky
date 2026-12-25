@@ -10,8 +10,8 @@
     "build:web": "npm run build --workspace @blinky/web",
     "lint:web": "npm run lint --workspace @blinky/web",
     "typecheck:web": "npm run typecheck --workspace @blinky/web",
-    "desktop:dev": "tauri dev --config apps/desktop/tauri.conf.json",
-    "desktop:build": "tauri build --config apps/desktop/tauri.conf.json"
+    "desktop:dev": "cd apps/desktop && tauri dev",
+    "desktop:build": "cd apps/desktop && tauri build"
   },
   "engines": {
     "node": ">=22.0.0",
