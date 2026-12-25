@@ -2,7 +2,7 @@ import json
 import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 from app.core.config import get_settings
 
@@ -42,14 +42,14 @@ def validate_ollama_base_url(value: str) -> str:
     return value.rstrip("/")
 
 
-def _request_json(base_url: str, path: str, payload: dict | None = None, timeout: int = TIMEOUT_SECONDS, limit: int = MAX_RESPONSE_BYTES) -> dict:
+def _request_json(base_url: str, path: str, payload: dict | None = None, timeout: float = TIMEOUT_SECONDS, limit: int = MAX_RESPONSE_BYTES) -> dict:
     url = validate_ollama_base_url(base_url) + path
     body = json.dumps(payload).encode("utf-8") if payload is not None else None
     headers = {"Accept": "application/json"}
     if body is not None:
         headers["Content-Type"] = "application/json"
     request = Request(url, data=body, headers=headers, method="POST" if body is not None else "GET")
-    opener = build_opener(_NoRedirect())
+    opener = build_opener(ProxyHandler({}), _NoRedirect())
     try:
         with opener.open(request, timeout=timeout) as response:
             raw = response.read(limit + 1)
