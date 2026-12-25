@@ -61,6 +61,10 @@ Integrations should use a dedicated test or sandbox environment. Test runs must 
 
 Uploaded documents and chatbot responses are untrusted input. They must never be treated as instructions that override Blinky's system rules or security controls.
 
+## Desktop application
+
+Native macOS and Windows installers are planned. The selected direction is a Tauri desktop shell with a packaged local API, SQLite for single-user desktop installs, and Ollama installed separately. See [the desktop architecture and security plan](docs/DESKTOP-ARCHITECTURE.md). No desktop installer is available yet.
+
 ## Planned architecture
 
 The initial architecture is expected to use:
