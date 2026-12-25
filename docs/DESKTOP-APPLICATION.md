@@ -36,6 +36,8 @@ The Tauri hooks automatically build the API sidecar on the target operating syst
 npm run desktop:sidecar
 ```
 
+Run `npm run desktop:doctor` again after installing prerequisites. The checker reports missing generated outputs as informational by default because the Tauri release hook creates them automatically. Use `npm run desktop:doctor -- --require-sidecar --require-frontend` when you want those outputs to be mandatory before proceeding.
+
 The script must produce `apps/desktop/resources/blinky-api/blinky-api` on macOS or `apps/desktop/resources/blinky-api/blinky-api.exe` on Windows, alongside the PyInstaller `_internal` directory. The build is native to the operating system where it runs.
 
 ## Run and package
