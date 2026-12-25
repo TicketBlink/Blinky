@@ -4,9 +4,9 @@
   "version": "0.1.0",
   "identifier": "com.ticketblink.blinky",
   "build": {
-    "beforeDevCommand": "npm run dev:web",
+    "beforeDevCommand": "npm --prefix ../.. run dev:web",
     "devUrl": "http://localhost:3000",
-    "beforeBuildCommand": "npm run build:web",
+    "beforeBuildCommand": "npm --prefix ../.. run build:web",
     "frontendDist": "../web/out"
   },
   "app": {
@@ -27,7 +27,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["dmg", "nsis"],
+    "targets": "all",
     "resources": {
       "resources/blinky-api/": "blinky-api/"
     },
