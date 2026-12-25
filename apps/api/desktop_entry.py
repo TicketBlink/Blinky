@@ -51,8 +51,8 @@ def prepare_desktop_runtime() -> tuple[int, Path]:
     if not 0 <= port <= 65535:
         raise RuntimeError("BLINKY_DESKTOP_PORT must be between 0 and 65535.")
 
-    if database_path.is_symlink() or uploads_path.is_symlink():
-        raise RuntimeError("Desktop database and knowledge paths must not be symbolic links.")
+    if database_path.parent.is_symlink() or database_path.is_symlink() or uploads_path.is_symlink():
+        raise RuntimeError("Desktop app-data, database, and knowledge paths must not be symbolic links.")
     database_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     uploads_path.mkdir(parents=True, exist_ok=True, mode=0o700)
     if os.name != "nt":
