@@ -98,12 +98,15 @@ fn request_graceful_shutdown(api: &ApiConfig) {
     };
     if let Ok(mut stream) = TcpStream::connect_timeout(&address, Duration::from_secs(1)) {
         let _ = stream.set_write_timeout(Some(Duration::from_secs(1)));
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(1)));
         let request = format!(
             "POST /desktop/shutdown HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nOrigin: {}\r\nX-Blinky-Desktop-Token: {}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
             api.port, origin, api.token
         );
-        let _ = stream.write_all(request.as_bytes());
-        let _ = stream.flush();
+        if stream.write_all(request.as_bytes()).is_ok() {
+            let mut response = [0_u8; 512];
+            let _ = stream.read(&mut response);
+        }
     }
 }
 
@@ -254,14 +257,26 @@ fn start_runtime(app: &tauri::App) -> Result<DesktopRuntime, Box<dyn std::error:
 
     let database_path = app_data.join("blinky.sqlite3");
     let token = new_token();
-    let mut child = Command::new(&executable)
+    let mut command = Command::new(&executable);
+    command
         .current_dir(sidecar_dir)
         .env("APP_ENV", if cfg!(debug_assertions) { "development" } else { "production" })
         .env("BLINKY_DESKTOP_MODE", "true")
         .env("BLINKY_DESKTOP_TOKEN", &token)
         .env("BLINKY_DESKTOP_PORT", "0")
         .env("DATABASE_URL", sqlite_url(&database_path))
-        .env("UPLOADS_DIRECTORY", uploads_dir.to_string_lossy().as_ref())
+        .env("UPLOADS_DIRECTORY", uploads_dir.to_string_lossy().as_ref());
+
+    // PyInstaller needs a console-enabled executable so stdout/stderr can carry
+    // the readiness handshake and diagnostics. Suppress a separate console window
+    // when the parent is the Windows GUI application.
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000); // CREATE_NO_WINDOW
+    }
+
+    let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
