@@ -110,3 +110,50 @@ def test_apply_restore_preserves_previous_data_backup(tmp_path: Path) -> None:
     assert safety_backup.is_file()
     with zipfile.ZipFile(safety_backup) as archive:
         assert archive.read(f"knowledge/{current_name}") == b"current data"
+
+from fastapi.testclient import TestClient
+
+from app.core.config import get_settings
+from app.main import app
+
+
+def test_restore_upload_requires_desktop_token(monkeypatch, tmp_path: Path) -> None:
+    settings = get_settings()
+    monkeypatch.setattr(settings, "desktop_mode", True)
+    monkeypatch.setattr(settings, "desktop_api_token", "a" * 64)
+    monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'blinky.sqlite3'}")
+    monkeypatch.setattr(settings, "uploads_directory", str(tmp_path / "uploads"))
+
+    response = TestClient(app).post(
+        "/api/v1/desktop/restore",
+        headers={"Origin": "tauri://localhost", "Host": "127.0.0.1"},
+        files={"file": ("backup.zip", b"not a backup", "application/zip")},
+    )
+
+    assert response.status_code == 401
+
+
+def test_restore_upload_validates_and_stages_backup(monkeypatch, tmp_path: Path) -> None:
+    settings = get_settings()
+    monkeypatch.setattr(settings, "desktop_mode", True)
+    monkeypatch.setattr(settings, "desktop_api_token", "b" * 64)
+    monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'blinky.sqlite3'}")
+    monkeypatch.setattr(settings, "uploads_directory", str(tmp_path / "uploads"))
+
+    source_root = tmp_path / "source"
+    source_root.mkdir()
+    source_name = "e" * 32 + ".txt"
+    backup = _make_backup(source_root, source_name, b"restored content")
+    response = TestClient(app).post(
+        "/api/v1/desktop/restore",
+        headers={
+            "Origin": "tauri://localhost",
+            "Host": "127.0.0.1",
+            "X-Blinky-Desktop-Token": "b" * 64,
+        },
+        files={"file": ("backup.zip", backup.read_bytes(), "application/zip")},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["restart_required"] is True
+    assert (tmp_path / "pending_restore.zip").is_file()
