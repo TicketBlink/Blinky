@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.local_ai.client import diagnose_local_runtime, list_local_models, test_local_model
+from app.local_ai.client import OllamaModelLoadError, diagnose_local_runtime, list_local_models, test_local_model
 from app.local_ai.models import LocalAIProfile
 
 router = APIRouter(prefix="/local-ai", tags=["local AI"])
