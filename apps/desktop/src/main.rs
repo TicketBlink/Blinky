@@ -83,8 +83,10 @@ fn wait_for_api(child: &mut Child, stdout: ChildStdout, token: &str) -> Result<u
         for line in reader.lines() {
             match line {
                 Ok(line) => {
-                    let is_ready = line.starts_with("BLINKY_API_READY:");
-                    if sender.send(line).is_err() || is_ready {
+                    // Forward only the one-time readiness message, but keep draining
+                    // stdout for the lifetime of the child. Otherwise a verbose API
+                    // process could fill the pipe and block while serving requests.
+                    if line.starts_with("BLINKY_API_READY:") && sender.send(line).is_err() {
                         break;
                     }
                 }
