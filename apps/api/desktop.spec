@@ -5,7 +5,7 @@ from PyInstaller.utils.hooks import collect_submodules
 
 api_dir = Path(SPECPATH).resolve()
 hidden = []
-for package in ("app", "alembic", "uvicorn"):
+for package in ("app", "alembic", "uvicorn", "fastapi", "pydantic_settings", "multipart", "docx", "pypdf", "sqlalchemy.dialects.sqlite"):
     hidden.extend(collect_submodules(package))
 
 a = Analysis(
