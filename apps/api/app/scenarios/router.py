@@ -7,8 +7,10 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.knowledge.models import KnowledgeChunk, KnowledgeDocument
+from app.local_ai.client import generate_customer_turn
+from app.local_ai.models import LocalAIProfile
 from app.scenarios.models import SimulationRun, TestScenario
-from app.scenarios.schemas import RunCreate, RunRead, ScenarioCreate, ScenarioRead, ScenarioUpdate
+from app.scenarios.schemas import RunCreate, RunRead, ScenarioCreate, ScenarioRead, ScenarioUpdate, TargetReply
 
 router = APIRouter(tags=["scenarios"])
 DbSession = Annotated[Session, Depends(get_db)]
@@ -113,6 +115,82 @@ def create_run(payload: RunCreate, db: DbSession):
         raise HTTPException(status_code=409, detail="Only scenarios marked ready can be queued for a run.")
     run = SimulationRun(scenario_id=scenario.id, status="not_started", execution_mode="not_configured", transcript_json=json.dumps([]))
     db.add(run)
+    db.commit()
+    db.refresh(run)
+    return run
+
+
+MAX_RUN_TRANSCRIPT_MESSAGES = 24
+
+
+@router.post("/simulation-runs/{run_id}/start", response_model=RunRead)
+def start_manual_run(run_id: str, db: DbSession):
+    """Start a manual, copy-and-paste simulation. This never contacts the target chatbot."""
+    run = db.get(SimulationRun, run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Simulation run not found.")
+    if run.status != "not_started":
+        raise HTTPException(status_code=409, detail="This simulation run has already been started.")
+    scenario = db.get(TestScenario, run.scenario_id)
+    if scenario is None or scenario.status != "ready":
+        raise HTTPException(status_code=409, detail="The scenario must still be ready before starting.")
+    profile = db.get(LocalAIProfile, 1)
+    if profile is None or not profile.simulator_model:
+        raise HTTPException(status_code=409, detail="Choose and save a simulator model in Settings before starting.")
+    run.status = "in_progress"
+    run.execution_mode = "manual"
+    run.transcript_json = json.dumps([{"role": "customer", "content": scenario.opening_message}], ensure_ascii=False)
+    db.commit()
+    db.refresh(run)
+    return run
+
+
+@router.post("/simulation-runs/{run_id}/customer-turn", response_model=RunRead)
+def next_customer_turn(run_id: str, payload: TargetReply, db: DbSession):
+    """Record a pasted target reply and generate the next customer turn locally."""
+    run = db.get(SimulationRun, run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Simulation run not found.")
+    if run.status != "in_progress" or run.execution_mode != "manual":
+        raise HTTPException(status_code=409, detail="Only an active manual simulation can accept a target reply.")
+    try:
+        transcript = json.loads(run.transcript_json)
+    except (TypeError, json.JSONDecodeError):
+        raise HTTPException(status_code=500, detail="The stored simulation transcript is invalid.") from None
+    if not isinstance(transcript, list) or len(transcript) + 2 > MAX_RUN_TRANSCRIPT_MESSAGES:
+        raise HTTPException(status_code=409, detail="This simulation has reached its turn limit.")
+    if not transcript or not isinstance(transcript[-1], dict) or transcript[-1].get("role") != "customer":
+        raise HTTPException(status_code=409, detail="A customer message must be awaiting a target reply.")
+    scenario = db.get(TestScenario, run.scenario_id)
+    profile = db.get(LocalAIProfile, 1)
+    if scenario is None or profile is None or not profile.simulator_model:
+        raise HTTPException(status_code=409, detail="Choose and save a simulator model in Settings first.")
+    candidate = transcript + [{"role": "target", "content": payload.target_reply}]
+    try:
+        customer_message = generate_customer_turn(
+            profile.simulator_model,
+            {"customer_goal": scenario.customer_goal, "opening_message": scenario.opening_message},
+            candidate,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except RuntimeError:
+        raise HTTPException(status_code=503, detail="The local simulator could not generate the next customer message.") from None
+    transcript = candidate + [{"role": "customer", "content": customer_message}]
+    run.transcript_json = json.dumps(transcript, ensure_ascii=False)
+    db.commit()
+    db.refresh(run)
+    return run
+
+
+@router.post("/simulation-runs/{run_id}/complete", response_model=RunRead)
+def complete_manual_run(run_id: str, db: DbSession):
+    run = db.get(SimulationRun, run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Simulation run not found.")
+    if run.status != "in_progress" or run.execution_mode != "manual":
+        raise HTTPException(status_code=409, detail="Only an active manual simulation can be completed.")
+    run.status = "completed"
     db.commit()
     db.refresh(run)
     return run

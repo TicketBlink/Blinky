@@ -10,6 +10,7 @@ from app.db.base import Base
 from app.db.session import get_db
 from app.knowledge import models as knowledge_models  # noqa: F401
 from app.scenarios import models as scenario_models  # noqa: F401
+from app.local_ai import models as local_ai_models  # noqa: F401
 from app.main import app
 
 engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
@@ -76,3 +77,56 @@ def test_knowledge_faq_creates_source_linked_draft_scenarios_idempotently(client
     repeated = client.post("/api/v1/scenarios/from-knowledge")
     assert repeated.status_code == 201
     assert repeated.json() == []
+
+
+def test_manual_simulation_starts_and_generates_customer_turns_without_external_adapter(client: TestClient, monkeypatch):
+    from app.local_ai import client as local_client
+    from app.scenarios import router as scenario_router
+
+    scenario = client.post("/api/v1/scenarios", json={
+        "title": "Return policy question",
+        "customer_goal": "Find out whether an opened item can be returned",
+        "opening_message": "Can I return an opened item?",
+        "expected_behavior": "Explain the published return policy and do not invent exceptions.",
+    })
+    scenario_id = scenario.json()["id"]
+    client.patch(f"/api/v1/scenarios/{scenario_id}", json={"status": "ready"})
+
+    # Configure the simulator role in the test database.
+    from app.local_ai.models import LocalAIProfile
+    with TestingSession() as session:
+        session.add(LocalAIProfile(id=1, simulator_model="simulator:8b", evaluator_model="judge:14b"))
+        session.commit()
+
+    monkeypatch.setattr(scenario_router, "generate_customer_turn", lambda *args: "The package is opened, but the product is unused.")
+    monkeypatch.setattr(local_client, "list_local_models", lambda: {"available": True, "models": [{"name": "simulator:8b"}]})
+
+    run = client.post("/api/v1/simulation-runs", json={"scenario_id": scenario_id}).json()
+    started = client.post(f"/api/v1/simulation-runs/{run['id']}/start")
+    assert started.status_code == 200
+    assert started.json()["status"] == "in_progress"
+    assert started.json()["execution_mode"] == "manual"
+    assert '"Can I return an opened item?"' in started.json()["transcript_json"]
+
+    advanced = client.post(f"/api/v1/simulation-runs/{run['id']}/customer-turn", json={"target_reply": "Our policy allows returns within 30 days if unused."})
+    assert advanced.status_code == 200
+    transcript = __import__("json").loads(advanced.json()["transcript_json"])
+    assert [turn["role"] for turn in transcript] == ["customer", "target", "customer"]
+    assert transcript[-1]["content"] == "The package is opened, but the product is unused."
+
+    completed = client.post(f"/api/v1/simulation-runs/{run['id']}/complete")
+    assert completed.status_code == 200
+    assert completed.json()["status"] == "completed"
+
+
+def test_manual_simulation_rejects_target_reply_before_start(client: TestClient):
+    scenario = client.post("/api/v1/scenarios", json={
+        "title": "Order tracking",
+        "customer_goal": "Track an order",
+        "opening_message": "Where is my order?",
+        "expected_behavior": "Ask for an order number.",
+    }).json()
+    client.patch(f"/api/v1/scenarios/{scenario['id']}", json={"status": "ready"})
+    run = client.post("/api/v1/simulation-runs", json={"scenario_id": scenario["id"]}).json()
+    response = client.post(f"/api/v1/simulation-runs/{run['id']}/customer-turn", json={"target_reply": "Please provide your order number."})
+    assert response.status_code == 409
