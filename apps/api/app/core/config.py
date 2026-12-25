@@ -1,21 +1,25 @@
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+REPOSITORY_ROOT = Path(__file__).resolve().parents[4]
+
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
-
-    environment: str = Field(
-        default="development",
-        validation_alias=AliasChoices("ENVIRONMENT", "APP_ENV"),
+    model_config = SettingsConfigDict(
+        env_file=REPOSITORY_ROOT / ".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
     )
+
+    environment: str = Field(default="development", validation_alias=AliasChoices("ENVIRONMENT", "APP_ENV"))
     log_level: str = "INFO"
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
     database_url: str = "postgresql+psycopg://blinky:blinky_dev_only@localhost:5432/blinky"
     ollama_base_url: str = "http://localhost:11434"
-    uploads_directory: str = "./data/uploads"
+    uploads_directory: str = Field(default="./local-data", validation_alias=AliasChoices("UPLOADS_DIRECTORY", "LOCAL_STORAGE_PATH"))
     max_upload_size_bytes: int = 20 * 1024 * 1024
 
     @field_validator("environment")

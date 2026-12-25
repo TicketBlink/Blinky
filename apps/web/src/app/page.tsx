@@ -1,11 +1,11 @@
 const navigation = [
-  ["Overview", "Overview", true],
-  ["Knowledge", "Knowledge library", false],
-  ["Simulations", "Simulation lab", false],
-  ["Scenarios", "Test scenarios", false],
-  ["Reports", "Reports & insights", false],
-  ["Integrations", "Integrations", false],
-  ["Settings", "Settings", false],
+  ["Overview", "Overview", "/", true],
+  ["Knowledge", "Knowledge library", "/knowledge", false],
+  ["Simulations", "Simulation lab", "#", false],
+  ["Scenarios", "Test scenarios", "#", false],
+  ["Reports", "Reports & insights", "#", false],
+  ["Integrations", "Integrations", "#", false],
+  ["Settings", "Settings", "#", false],
 ] as const;
 
 const metrics = [
@@ -23,9 +23,9 @@ export default function Home() {
         <div className="workspace-label">WORKSPACE</div>
         <button className="workspace-switch"><span className="workspace-avatar">T</span><span><strong>My workspace</strong><small>Local environment</small></span><span className="chevron">⌄</span></button>
         <nav aria-label="Main navigation">
-          {navigation.map(([key, label, active]) => (
-            <a key={key} href={active ? "#" : "#"} className={active ? "nav-link active" : "nav-link"} aria-current={active ? "page" : undefined}>
-              <span className="nav-dot">{active ? "◈" : "·"}</span>{label}{!active && <span className="soon">Soon</span>}
+          {navigation.map(([key, label, href, active]) => (
+            <a key={key} href={href} className={active ? "nav-link active" : "nav-link"} aria-current={active ? "page" : undefined}>
+              <span className="nav-dot">{active ? "◈" : "·"}</span>{label}{href === "#" && <span className="soon">Soon</span>}
             </a>
           ))}
         </nav>
