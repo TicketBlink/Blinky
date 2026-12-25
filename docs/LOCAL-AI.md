@@ -15,6 +15,7 @@ Only plain HTTP on explicitly approved local hostnames is accepted. Remote hostn
 ## Endpoints
 
 - `GET /api/v1/local-ai/models` — runtime availability and installed-model metadata.
+- `GET /api/v1/local-ai/recommendations` — conservative simulator/evaluator model suggestions and best-effort free-space check.
 - `GET /api/v1/local-ai/diagnostics` — best-effort Ollama executable detection, server reachability, version, model count, and next-step guidance.
 - `POST /api/v1/local-ai/test` — one fixed smoke-test prompt against an installed model.
 - `GET /api/v1/local-ai/profile` — current simulator/evaluator model selections.
