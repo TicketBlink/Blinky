@@ -11,7 +11,7 @@
     },
     "devUrl": "http://localhost:3000",
     "beforeBuildCommand": {
-      "script": "npm run build:web && node scripts/prepare-desktop-frontend.mjs && python scripts/build-desktop-sidecar.py",
+      "script": "npm run build:web && node scripts/prepare-desktop-frontend.mjs && python scripts/verify_desktop_frontend.py && python scripts/build-desktop-sidecar.py",
       "cwd": "../.."
     },
     "frontendDist": "../web/out"
