@@ -27,6 +27,10 @@ def _desktop_storage_paths() -> tuple[Path, Path]:
     uploads_directory = Path(settings.uploads_directory).expanduser()
     if not database_path.is_absolute() or not uploads_directory.is_absolute():
         raise HTTPException(status_code=409, detail="Desktop storage paths must be absolute.")
+    if database_path.parent.resolve() != uploads_directory.parent.resolve():
+        raise HTTPException(status_code=409, detail="Desktop database and knowledge storage must share the app-data directory.")
+    if database_path.is_symlink() or uploads_directory.is_symlink():
+        raise HTTPException(status_code=409, detail="Desktop storage paths must not be symbolic links.")
     return database_path, uploads_directory
 
 
@@ -87,9 +91,12 @@ async def upload_desktop_restore(file: UploadFile = File(...)) -> dict[str, obje
         with tempfile.TemporaryDirectory(prefix=".blinky-restore-check-", dir=app_data) as check_directory:
             validate_backup_archive(temporary_path, Path(check_directory) / "staging")
 
-        if pending_path.exists() or pending_path.is_symlink():
-            raise HTTPException(status_code=409, detail="A restore is already pending.")
-        os.replace(temporary_path, pending_path)
+        try:
+            # Hard-link publication is atomic and refuses to replace an existing pending restore.
+            os.link(temporary_path, pending_path)
+        except FileExistsError:
+            raise HTTPException(status_code=409, detail="A restore is already pending.") from None
+        temporary_path.unlink(missing_ok=True)
         return {
             "status": "validated_pending_restart",
             "restart_required": True,
