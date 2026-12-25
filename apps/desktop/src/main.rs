@@ -4,6 +4,7 @@ use rand::RngCore;
 use serde::Serialize;
 use std::{
     fs,
+    io::{Read, Write},
     net::{TcpListener, TcpStream, SocketAddr},
     path::PathBuf,
     process::{Child, Command, Stdio},
@@ -75,15 +76,31 @@ fn sidecar_executable(resource_dir: &std::path::Path) -> PathBuf {
     resource_dir.join("blinky-api").join(name)
 }
 
-fn wait_for_api(child: &mut Child, port: u16) -> Result<(), String> {
+fn wait_for_api(child: &mut Child, port: u16, token: &str) -> Result<(), String> {
     let address = SocketAddr::from(([127, 0, 0, 1], port));
     let deadline = Instant::now() + Duration::from_secs(15);
     loop {
         if let Some(status) = child.try_wait().map_err(|_| "Could not inspect the local API process.".to_string())? {
             return Err(format!("The local API process exited during startup ({status}). Check the bundled API resources."));
         }
-        if TcpStream::connect_timeout(&address, Duration::from_millis(150)).is_ok() {
-            return Ok(());
+        if let Ok(mut stream) = TcpStream::connect_timeout(&address, Duration::from_millis(150)) {
+            let origin = if cfg!(target_os = "windows") {
+                "http://tauri.localhost"
+            } else {
+                "tauri://localhost"
+            };
+            let request = format!(
+                "GET /health HTTP/1.1\\r\\nHost: 127.0.0.1:{port}\\r\\nOrigin: {origin}\\r\\nX-Blinky-Desktop-Token: {token}\\r\\nConnection: close\\r\\n\\r\\n"
+            );
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+            if stream.write_all(request.as_bytes()).is_ok() {
+                let mut response = String::new();
+                if stream.read_to_string(&mut response).is_ok()
+                    && response.starts_with("HTTP/1.1 200")
+                {
+                    return Ok(());
+                }
+            }
         }
         if Instant::now() >= deadline {
             let _ = child.kill();
@@ -97,7 +114,7 @@ fn wait_for_api(child: &mut Child, port: u16) -> Result<(), String> {
 fn start_runtime(app: &tauri::App) -> Result<DesktopRuntime, Box<dyn std::error::Error>> {
     let resource_dir = app.path().resource_dir()?;
     let executable = sidecar_executable(&resource_dir);
-    let sidecar_dir = executable.parent().ok_or("Invalid bundled API path")?;
+    let sidecar_dir = executable.parent().ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "Invalid bundled API path"))?;
     if !executable.is_file() || !sidecar_dir.join("_internal").is_dir() {
         return Err(format!(
             "Bundled API sidecar is missing. Build it for this operating system and place it in {}.",
@@ -133,10 +150,10 @@ fn start_runtime(app: &tauri::App) -> Result<DesktopRuntime, Box<dyn std::error:
         .stderr(Stdio::null())
         .spawn()?;
 
-    if let Err(error) = wait_for_api(&mut child, port) {
+    if let Err(error) = wait_for_api(&mut child, port, &token) {
         let _ = child.kill();
         let _ = child.wait();
-        return Err(error.into());
+        return Err(std::io::Error::other(error).into());
     }
 
     Ok(DesktopRuntime { child: Mutex::new(Some(child)), api })
