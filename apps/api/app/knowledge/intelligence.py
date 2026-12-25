@@ -77,7 +77,7 @@ def _extract_from_chunk(chunk: KnowledgeChunk, document: KnowledgeDocument) -> l
     cursor = 0
     for raw_line in chunk.content.splitlines(keepends=True):
         offsets.append(cursor)
-        lines.append(raw_line.rstrip("\\r\\n"))
+        lines.append(raw_line.rstrip("\r\n"))
         cursor += len(raw_line)
 
     found: list[dict] = []
