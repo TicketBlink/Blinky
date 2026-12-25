@@ -431,3 +431,69 @@ def evaluate_simulation(
         "evidence_note": "Only findings with exact quotes verified against the supplied transcript or knowledge source are included.",
         "security_note": "This model-assisted evaluation is not a security certification. Security-sensitive checks require separate deterministic tests and human review.",
     }
+
+
+def get_device_diagnostics() -> dict:
+    """Return coarse local hardware facts for cautious model-size guidance."""
+    import os
+    import platform
+    import sys
+
+    memory_bytes = None
+    if sys.platform == "win32":
+        try:
+            import ctypes
+
+            class MemoryStatus(ctypes.Structure):
+                _fields_ = [
+                    ("length", ctypes.c_ulong),
+                    ("memory_load", ctypes.c_ulong),
+                    ("total_phys", ctypes.c_ulonglong),
+                    ("avail_phys", ctypes.c_ulonglong),
+                    ("total_page", ctypes.c_ulonglong),
+                    ("avail_page", ctypes.c_ulonglong),
+                    ("total_virtual", ctypes.c_ulonglong),
+                    ("avail_virtual", ctypes.c_ulonglong),
+                    ("avail_extended", ctypes.c_ulonglong),
+                ]
+
+            status = MemoryStatus()
+            status.length = ctypes.sizeof(MemoryStatus)
+            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+                memory_bytes = int(status.total_phys)
+        except (AttributeError, OSError, TypeError):
+            memory_bytes = None
+    else:
+        try:
+            pages = os.sysconf("SC_PHYS_PAGES")
+            page_size = os.sysconf("SC_PAGE_SIZE")
+            if pages > 0 and page_size > 0:
+                memory_bytes = int(pages * page_size)
+        except (AttributeError, OSError, ValueError):
+            memory_bytes = None
+
+    memory_gb = round(memory_bytes / (1024 ** 3), 1) if memory_bytes else None
+    if memory_gb is None:
+        tier = "unknown"
+        recommendation = "Memory could not be detected. Start with a small quantized model and verify it using the model smoke test."
+    elif memory_gb < 8:
+        tier = "limited"
+        recommendation = "This device has limited system memory for local language models. A small 1B–3B quantized model may work, but larger models are not recommended."
+    elif memory_gb < 16:
+        tier = "entry"
+        recommendation = "Start with a 3B–8B quantized model. Close memory-heavy apps and run the smoke test before using it for long simulations."
+    elif memory_gb < 32:
+        tier = "standard"
+        recommendation = "Start with a 7B–14B quantized model. Actual performance depends on available memory, quantization, context length, and GPU support."
+    else:
+        tier = "high_memory"
+        recommendation = "You may be able to run 14B–32B quantized models, but model architecture, GPU/Apple unified memory, quantization, and context length still determine compatibility."
+    return {
+        "operating_system": platform.system() or "Unknown",
+        "architecture": platform.machine() or "Unknown",
+        "logical_cpu_count": os.cpu_count(),
+        "system_memory_gb": memory_gb,
+        "memory_tier": tier,
+        "recommendation": recommendation,
+        "limitations": "System memory is not dedicated GPU memory. This estimate cannot guarantee a model will load or run quickly; test the exact model in Ollama.",
+    }
