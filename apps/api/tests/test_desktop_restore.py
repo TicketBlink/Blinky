@@ -27,6 +27,7 @@ def _database(path: Path, storage_filename: str) -> None:
 
 
 def _make_backup(root: Path, document_name: str, document_bytes: bytes) -> Path:
+    root.mkdir(parents=True, exist_ok=True)
     database = root / "source.sqlite3"
     uploads = root / "source-uploads"
     uploads.mkdir()
