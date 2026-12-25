@@ -5,12 +5,17 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.local_ai.client import OllamaModelLoadError, diagnose_local_runtime, get_device_diagnostics, get_model_recommendations, list_local_models, test_local_model
+from app.local_ai.client import OllamaHTTPError, OllamaModelLoadError, delete_local_model, diagnose_local_runtime, get_device_diagnostics, get_model_recommendations, list_local_models, test_local_model
 from app.local_ai.downloads import cancel_model_download, get_model_download, preflight_model_download, start_model_download
 from app.local_ai.models import LocalAIProfile
 
 router = APIRouter(prefix="/local-ai", tags=["local AI"])
 DbSession = Annotated[Session, Depends(get_db)]
+
+
+class ModelDeleteRequest(BaseModel):
+    model: str = Field(min_length=1, max_length=200)
+    confirm_delete: bool
 
 
 class ModelTestRequest(BaseModel):
@@ -98,6 +103,24 @@ def get_local_runtime_diagnostics() -> dict:
 def get_local_models() -> dict:
     """Report local Ollama availability and list installed models; never downloads one."""
     return list_local_models()
+
+
+@router.delete("/models")
+def remove_local_model(payload: ModelDeleteRequest, db: DbSession) -> dict:
+    """Remove an installed model only after explicit confirmation and role checks."""
+    if payload.confirm_delete is not True:
+        raise HTTPException(status_code=422, detail="Explicit model-removal confirmation is required.")
+    profile = db.get(LocalAIProfile, 1)
+    if profile and payload.model in {profile.simulator_model, profile.evaluator_model}:
+        raise HTTPException(status_code=409, detail="This model is assigned to a simulator or evaluator role. Assign another installed model to both roles before removing it.")
+    try:
+        return delete_local_model(payload.model)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except OllamaHTTPError as exc:
+        raise HTTPException(status_code=502, detail=f"Ollama rejected model removal (HTTP {exc.status_code}).") from None
+    except RuntimeError:
+        raise HTTPException(status_code=503, detail="Blinky could not safely verify model removal. Refresh the installed model list before trying again.") from None
 
 
 @router.post("/test")
