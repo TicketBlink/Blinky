@@ -15,6 +15,7 @@ from alembic.config import Config
 from sqlalchemy.engine import make_url
 
 from app.core.config import get_settings
+from app.desktop_backup import BackupError, apply_pending_restore
 
 
 def resource_root() -> Path:
@@ -58,7 +59,18 @@ def prepare_desktop_runtime() -> tuple[int, Path]:
 
 
 def run() -> None:
-    port, _uploads_path = prepare_desktop_runtime()
+    port, uploads_path = prepare_desktop_runtime()
+    database_url = make_url(get_settings().database_url)
+    database_path = Path(database_url.database).expanduser()
+    try:
+        apply_pending_restore(
+            database_path,
+            uploads_path,
+            database_path.parent / "pending_restore.zip",
+        )
+    except BackupError as error:
+        raise RuntimeError(f"A pending desktop restore could not be applied: {error}") from error
+
     root = resource_root()
     alembic_config_path = root / "alembic.ini"
     migrations_path = root / "migrations"
