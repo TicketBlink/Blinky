@@ -81,7 +81,6 @@ export default function ModelsPage() {
   }
 
   const models = inventory?.models ?? [];
-  const installed = new Set(models.map(model => model.name));
   return <main className="knowledge-page">
     <div className="knowledge-breadcrumb"><a href="/">Workspace</a><span>/</span><a href="/settings">Settings</a><span>/</span>Model management</div>
     <div className="knowledge-heading"><div><div className="eyebrow">LOCAL AI RUNTIME</div><h1>Model management</h1><p>Inspect, test, assign and safely remove models stored by your local Ollama installation.</p></div><button className="upload-button" type="button" disabled={loading || Boolean(busy)} onClick={() => void refresh()}>{loading ? "Refreshing…" : "Refresh models"}</button></div>
