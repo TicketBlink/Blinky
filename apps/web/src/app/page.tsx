@@ -5,7 +5,7 @@ const navigation = [
   ["Scenarios", "Test scenarios", "/scenarios", false],
   ["Reports", "Reports & insights", "#", false],
   ["Integrations", "Integrations", "#", false],
-  ["Settings", "Settings", "#", false],
+  ["Settings", "Settings", "/settings", false],
 ] as const;
 
 const metrics = [
