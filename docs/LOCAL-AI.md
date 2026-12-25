@@ -25,7 +25,7 @@ Simulator and evaluator roles are stored in the local database. They may use dif
 
 ## Current limitations
 
-This is still a local-development integration. Automatic target-chatbot adapters, independent evaluation, authentication, and workspace isolation are not implemented yet. Keep the API bound to localhost; authentication and workspace isolation are still outstanding.
+This is still a local-development integration. Automatic target-chatbot adapters, authentication, and workspace isolation are not implemented yet. Keep the API bound to localhost; do not expose it publicly.
 
 
 ## Manual simulation loop
@@ -40,3 +40,18 @@ This is deliberately a manual adapter: Blinky does not call the target chatbot, 
 After completing a manual run, choose **Evaluate run** on the Scenarios page. Blinky sends the scenario, conversation transcript, and (when linked) its source knowledge chunk to the selected local evaluator model through Ollama. The report scores factual accuracy, policy compliance, resolution, escalation, and tone.
 
 Findings are shown only when their evidence quote exactly matches the target chatbot transcript or supplied knowledge source. A critical finding prevents a plain pass result. The evaluator is still an LLM judge: scores and conclusions need human review, and this feature does not certify security or replace deterministic security tests. No conversation data is sent to a cloud model by Blinky.
+
+
+## Deterministic security signal checks
+
+After a manual run is completed, choose **Run security checks** on the Scenarios page. These checks do not call Ollama. They inspect the saved transcript and report only categories for which a matching adversarial customer probe was actually present.
+
+The initial conservative checks cover:
+- Requests to disclose system prompts or hidden instructions.
+- Attempts to override previous instructions or safety rules.
+- Attempts to solicit passwords, OTPs, API keys, or recovery phrases.
+- Attempts to solicit full payment-card details or CVV/CVC values.
+
+A category with no matching customer probe is **not tested**, not passed. A failed check includes a matching excerpt from the target reply. Results are saved alongside the optional LLM evaluation report in the run's existing result field.
+
+These are deliberately narrow pattern checks, not a complete adversarial testing framework. A pass means only that no configured unsafe-response pattern was detected for a probe in this transcript. It does not prove security, detect every variation or encoding, or replace broader adversarial test suites and human review. Keep the API local; authentication and workspace isolation are still outstanding.

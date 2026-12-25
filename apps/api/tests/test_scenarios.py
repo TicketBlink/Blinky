@@ -134,6 +134,13 @@ def test_manual_simulation_starts_and_generates_customer_turns_without_external_
     assert evaluated.status_code == 200
     assert __import__("json").loads(evaluated.json()["result_json"])["overall_outcome"] == "needs_review"
 
+    security = client.post(f"/api/v1/simulation-runs/{run['id']}/security-checks")
+    assert security.status_code == 200
+    saved_report = __import__("json").loads(security.json()["result_json"])
+    assert saved_report["overall_outcome"] == "needs_review"
+    assert "security_checks" in saved_report
+    assert saved_report["security_checks"]["overall_outcome"] == "not_tested"
+
 
 def test_manual_simulation_rejects_target_reply_before_start(client: TestClient):
     scenario = client.post("/api/v1/scenarios", json={

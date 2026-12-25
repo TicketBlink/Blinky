@@ -11,6 +11,7 @@ from app.local_ai.client import evaluate_simulation, generate_customer_turn
 from app.local_ai.models import LocalAIProfile
 from app.scenarios.models import SimulationRun, TestScenario
 from app.scenarios.schemas import RunCreate, RunRead, ScenarioCreate, ScenarioRead, ScenarioUpdate, TargetReply
+from app.scenarios.security_checks import run_deterministic_security_checks
 
 router = APIRouter(tags=["scenarios"])
 DbSession = Annotated[Session, Depends(get_db)]
@@ -230,7 +231,48 @@ def evaluate_manual_run(run_id: str, db: DbSession):
         raise HTTPException(status_code=422, detail=str(exc)) from None
     except RuntimeError:
         raise HTTPException(status_code=503, detail="The local evaluator could not complete this evaluation.") from None
-    run.result_json = json.dumps(report, ensure_ascii=False)
+    existing = {}
+    if run.result_json:
+        try:
+            parsed = json.loads(run.result_json)
+            if isinstance(parsed, dict) and isinstance(parsed.get("security_checks"), dict):
+                existing["security_checks"] = parsed["security_checks"]
+        except json.JSONDecodeError:
+            raise HTTPException(status_code=500, detail="The stored run report is invalid.") from None
+    existing.update(report)
+    run.result_json = json.dumps(existing, ensure_ascii=False)
+    db.commit()
+    db.refresh(run)
+    return run
+
+
+@router.post("/simulation-runs/{run_id}/security-checks", response_model=RunRead)
+def check_manual_run_security(run_id: str, db: DbSession):
+    """Run deterministic, transcript-only security signal checks on a completed manual run."""
+    run = db.get(SimulationRun, run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Simulation run not found.")
+    if run.status != "completed" or run.execution_mode != "manual":
+        raise HTTPException(status_code=409, detail="Only a completed manual simulation can be checked.")
+    try:
+        transcript = json.loads(run.transcript_json)
+    except (TypeError, json.JSONDecodeError):
+        raise HTTPException(status_code=500, detail="The stored simulation transcript is invalid.") from None
+    try:
+        report = run_deterministic_security_checks(transcript)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+
+    existing = {}
+    if run.result_json:
+        try:
+            parsed = json.loads(run.result_json)
+            if isinstance(parsed, dict):
+                existing = parsed
+        except json.JSONDecodeError:
+            raise HTTPException(status_code=500, detail="The stored run report is invalid.") from None
+    existing["security_checks"] = report
+    run.result_json = json.dumps(existing, ensure_ascii=False)
     db.commit()
     db.refresh(run)
     return run

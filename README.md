@@ -131,7 +131,9 @@ The first working vertical slice is the local Knowledge Library:
 - Deterministic knowledge-quality checks for duplicate content, policy-number variations, suspicious instruction-like text and thin/unfinished FAQ content.
 - Deterministic FAQ candidate extraction and a starter support-topic coverage report. Answers are copied from source text only; Blinky does not invent answers in this stage.
 - A scenario library with manual test cases and draft scenarios generated from answered, source-linked FAQs.
-- Persistent simulation-run records that remain unexecuted until a safe chatbot sandbox and adapter are implemented.
+- A local manual simulation loop with copy/paste target-chatbot replies; Blinky does not connect to or trigger the target chatbot.
+- An independent local Ollama evaluator with five rubric scores and exact-quote-verified findings.
+- Conservative deterministic security signal checks for adversarial probes involving prompt disclosure, instruction override, credential requests, and payment-card data. Unprobed categories are explicitly marked not tested.
 - Local Docker-based development; no hosted AI service or API key is required for these knowledge features.
 
-The API and workspace are still early local-development software. Authentication, workspace isolation, production upload hardening, semantic retrieval, chatbot adapters and the simulation/evaluation engine are not complete. Do not expose the current API publicly or upload sensitive customer data.
+The API and workspace are still early local-development software. Authentication, workspace isolation, production upload hardening, semantic retrieval, automated chatbot adapters, and broad adversarial security coverage are not complete. The deterministic checks are narrow signal detectors, not a security certification. Do not expose the current API publicly or upload sensitive customer data.
