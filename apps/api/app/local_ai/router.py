@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.local_ai.client import list_local_models, test_local_model
+from app.local_ai.client import diagnose_local_runtime, list_local_models, test_local_model
 from app.local_ai.models import LocalAIProfile
 
 router = APIRouter(prefix="/local-ai", tags=["local AI"])
@@ -26,6 +26,12 @@ def _profile_payload(profile: LocalAIProfile | None) -> dict:
         "simulator_model": profile.simulator_model if profile else None,
         "evaluator_model": profile.evaluator_model if profile else None,
     }
+
+
+@router.get("/diagnostics")
+def get_local_runtime_diagnostics() -> dict:
+    """Distinguish a missing Ollama command from a stopped or reachable server."""
+    return diagnose_local_runtime()
 
 
 @router.get("/models")
