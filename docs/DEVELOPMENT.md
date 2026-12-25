@@ -77,6 +77,12 @@ Use `GET /api/v1/knowledge/documents/quality-report` or the **Analyze quality** 
 These are review candidates, not authoritative conclusions. The analyzer can miss subtle conflicts and can flag harmless wording. A clean report does not prove that the knowledge is complete, correct, or safe. Review all warnings manually.
 
 
+## Scenario library and simulation records
+
+Open **Test scenarios** in the sidebar. You can create manual test cases or use **Generate drafts from knowledge** to turn answered, source-linked FAQ candidates into editable draft scenarios. Generated scenarios retain their source document and chunk IDs. Review the copied source answer and expected behavior before marking a scenario ready.
+
+Scenario API endpoints are documented in [SCENARIOS-AND-SIMULATIONS.md](SCENARIOS-AND-SIMULATIONS.md). A ready scenario can create an empty simulation-run record. This is bookkeeping only: it does not call a chatbot, generate customer messages, or evaluate a response. Execution remains disabled until a sandbox contract and side-effect protections are implemented.
+
 ## Knowledge intelligence and FAQ discovery
 
 Use `GET /api/v1/knowledge/documents/intelligence-report` or **Analyze coverage & FAQs** in the Knowledge Library. The report scans up to 100 documents and 5,000 chunks and provides:
