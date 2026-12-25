@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -35,7 +35,7 @@ class ScenarioRead(BaseModel):
 
 
 class BatchCreate(BaseModel):
-    scenario_ids: list[str] = Field(min_length=1, max_length=100)
+    scenario_ids: list[Annotated[str, Field(min_length=1, max_length=36)]] = Field(min_length=1, max_length=100)
 
 
 class BatchSummary(BaseModel):
