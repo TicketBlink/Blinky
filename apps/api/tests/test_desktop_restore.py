@@ -4,7 +4,10 @@ import zipfile
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 
+from app.core.config import get_settings
+from app.main import app
 from app.desktop_backup import (
     BackupError,
     apply_pending_restore,
@@ -159,3 +162,26 @@ def test_restore_upload_validates_and_stages_backup(monkeypatch, tmp_path: Path)
     assert response.status_code == 200
     assert response.json()["restart_required"] is True
     assert (tmp_path / "pending_restore.zip").is_file()
+
+
+def test_restore_can_remain_pending_until_startup_migrations_finish(tmp_path: Path) -> None:
+    database = tmp_path / "blinky.sqlite3"
+    uploads = tmp_path / "uploads"
+    uploads.mkdir()
+    current_name = "f" * 32 + ".txt"
+    (uploads / current_name).write_bytes(b"existing")
+    _database(database, current_name)
+
+    incoming_name = "0" * 32 + ".md"
+    incoming = _make_backup(tmp_path / "incoming-pending", incoming_name, b"next version")
+    pending = tmp_path / "pending_restore.zip"
+    pending.write_bytes(incoming.read_bytes())
+
+    applied, safety_backup_created = apply_pending_restore(
+        database, uploads, pending, remove_pending=False
+    )
+
+    assert applied is True
+    assert safety_backup_created is True
+    assert pending.is_file()
+    assert (uploads / incoming_name).is_file()
