@@ -47,3 +47,7 @@ class RunRead(BaseModel):
     transcript_json: str
     result_json: str | None
     created_at: datetime
+
+
+class TargetReply(BaseModel):
+    target_reply: str = Field(min_length=1, max_length=4000)
