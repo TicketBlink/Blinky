@@ -396,3 +396,15 @@ def test_download_cancel_marks_active_job(monkeypatch) -> None:
     with downloads._lock:
         downloads._jobs.pop(job_id, None)
         downloads._cancel_events.pop(job_id, None)
+
+
+def test_download_requires_acknowledgement_when_disk_space_is_low(monkeypatch) -> None:
+    import app.local_ai.downloads as downloads
+    monkeypatch.setattr(downloads, "list_local_models", lambda: {"available": True, "models": []})
+    monkeypatch.setattr(downloads.shutil, "disk_usage", lambda _: type("Usage", (), {"free": 1 * 1024 ** 3})())
+    try:
+        downloads.start_model_download("qwen3.5:4b", True)
+    except ValueError as exc:
+        assert "Acknowledge" in str(exc)
+    else:
+        raise AssertionError("Low disk space must require explicit acknowledgement")
