@@ -1,0 +1,56 @@
+from app.local_ai.client import list_local_models, validate_ollama_base_url
+
+
+def test_local_ollama_urls_are_accepted() -> None:
+    assert validate_ollama_base_url("http://localhost:11434") == "http://localhost:11434"
+    assert validate_ollama_base_url("http://host.docker.internal:11434/") == "http://host.docker.internal:11434"
+
+
+def test_remote_and_credentialed_urls_are_rejected() -> None:
+    for value in (
+        "https://example.com",
+        "http://example.com:11434",
+        "http://user:pass@localhost:11434",
+        "http://localhost:11434/proxy",
+        "http://localhost:11434?target=example.com",
+    ):
+        try:
+            validate_ollama_base_url(value)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"Expected URL to be rejected: {value}")
+
+
+def test_model_list_is_normalized(monkeypatch) -> None:
+    import app.local_ai.client as client
+
+    monkeypatch.setattr(client, "_request_tags", lambda _: {
+        "models": [
+            {"name": "qwen3:8b", "size": 1234, "modified_at": "2026-01-01T00:00:00Z", "digest": "abc"},
+            {"name": "", "size": -1},
+            "invalid",
+        ]
+    })
+    result = list_local_models()
+    assert result["available"] is True
+    assert result["runtime"] == "ollama"
+    assert result["models"] == [{
+        "name": "qwen3:8b",
+        "size_bytes": 1234,
+        "modified_at": "2026-01-01T00:00:00Z",
+        "digest": "abc",
+    }]
+
+
+def test_unavailable_runtime_returns_safe_empty_result(monkeypatch) -> None:
+    import app.local_ai.client as client
+
+    def fail(_):
+        raise RuntimeError("internal detail must not leak")
+
+    monkeypatch.setattr(client, "_request_tags", fail)
+    result = list_local_models()
+    assert result["available"] is False
+    assert result["models"] == []
+    assert "internal detail" not in result["message"]
