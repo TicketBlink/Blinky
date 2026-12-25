@@ -172,7 +172,7 @@ def _run_pull(job_id: str, model_name: str, cancel_event: threading.Event) -> No
                 _active_job_id = None
 
 
-def start_model_download(model_name: str, confirm_download: bool) -> dict:
+def start_model_download(model_name: str, confirm_download: bool, acknowledge_disk_warning: bool = False) -> dict:
     """Start one explicit, allowlisted Ollama pull in a background thread."""
     global _active_job_id
     if confirm_download is not True:
@@ -180,6 +180,8 @@ def start_model_download(model_name: str, confirm_download: bool) -> dict:
     preflight = preflight_model_download(model_name)
     if preflight["already_installed"]:
         raise ValueError("This model is already installed.")
+    if preflight["disk_status"] != "likely_enough" and acknowledge_disk_warning is not True:
+        raise ValueError("Acknowledge the low or unknown disk-space warning before downloading.");
     with _lock:
         _prune_jobs_locked()
         if _active_job_id is not None:
