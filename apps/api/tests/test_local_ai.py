@@ -1,4 +1,4 @@
-from app.local_ai.client import list_local_models, validate_ollama_base_url
+from app.local_ai.client import list_local_models, test_local_model, validate_ollama_base_url
 
 
 def test_local_ollama_urls_are_accepted() -> None:
@@ -54,3 +54,32 @@ def test_unavailable_runtime_returns_safe_empty_result(monkeypatch) -> None:
     assert result["available"] is False
     assert result["models"] == []
     assert "internal detail" not in result["message"]
+
+
+def test_smoke_test_requires_installed_model(monkeypatch) -> None:
+    import app.local_ai.client as client
+
+    monkeypatch.setattr(client, "list_local_models", lambda: {
+        "available": True, "models": [{"name": "qwen3:8b"}]
+    })
+    called = []
+    monkeypatch.setattr(client, "_request_json", lambda *args, **kwargs: called.append(args) or {"response": "BLINKY_LOCAL_MODEL_OK"})
+    result = test_local_model("qwen3:8b")
+    assert result["success"] is True
+    assert result["matched"] is True
+    assert called[0][1] == "/api/generate"
+
+
+def test_smoke_test_rejects_uninstalled_model(monkeypatch) -> None:
+    import app.local_ai.client as client
+
+    monkeypatch.setattr(client, "list_local_models", lambda: {
+        "available": True, "models": [{"name": "qwen3:8b"}]
+    })
+    monkeypatch.setattr(client, "_request_json", lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("must not invoke")))
+    try:
+        test_local_model("untrusted-model")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Expected uninstalled model to be rejected")
