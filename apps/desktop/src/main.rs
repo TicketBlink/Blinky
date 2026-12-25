@@ -171,7 +171,7 @@ fn wait_for_api(child: &mut Child, stdout: ChildStdout, token: &str) -> Result<u
         }
     });
 
-    let startup_deadline = Instant::now() + Duration::from_secs(20);
+    // First launch may need to initialize a fresh SQLite database and apply several migrations.\n    // Allow slower disks and security-scanned Windows installations enough time to finish.\n    let startup_deadline = Instant::now() + Duration::from_secs(120);
     let port = loop {
         if let Some(status) = child.try_wait().map_err(|_| "Could not inspect the local API process.".to_string())? {
             return Err(format!("The local API process exited during startup ({status}). Check the bundled API resources."));
@@ -207,7 +207,7 @@ fn wait_for_api(child: &mut Child, stdout: ChildStdout, token: &str) -> Result<u
         "tauri://localhost"
     };
     let request = format!(
-        "GET /health HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: {origin}\r\nX-Blinky-Desktop-Token: {token}\r\nConnection: close\r\n\r\n"
+        "GET /ready HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: {origin}\r\nX-Blinky-Desktop-Token: {token}\r\nConnection: close\r\n\r\n"
     );
     let health_deadline = Instant::now() + Duration::from_secs(5);
     loop {
@@ -226,7 +226,7 @@ fn wait_for_api(child: &mut Child, stdout: ChildStdout, token: &str) -> Result<u
             }
         }
         if Instant::now() >= health_deadline {
-            return Err("The local API failed its authenticated startup health check.".to_string());
+            return Err("The local API failed its authenticated database readiness check.".to_string());
         }
         thread::sleep(Duration::from_millis(100));
     }
