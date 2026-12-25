@@ -10,7 +10,11 @@ type ModelRecommendations = { memory_tier: string; simulator_model: string; eval
 export default function OnboardingPage() {
   const [device, setDevice] = useState<DeviceInfo | null>(null);
   const [runtime, setRuntime] = useState<RuntimeInfo | null>(null);
-  const [recommendations, setRecommendations] = useState<ModelRecommendations | null>(null);\n  const [modelInventory, setModelInventory] = useState<LocalModelInventory | null>(null);\n  const [preflight, setPreflight] = useState<DownloadPreflight | null>(null);\n  const [downloadJob, setDownloadJob] = useState<ModelDownloadJob | null>(null);\n  const [downloadBusy, setDownloadBusy] = useState(false);
+  const [recommendations, setRecommendations] = useState<ModelRecommendations | null>(null);
+  const [modelInventory, setModelInventory] = useState<LocalModelInventory | null>(null);
+  const [preflight, setPreflight] = useState<DownloadPreflight | null>(null);
+  const [downloadJob, setDownloadJob] = useState<ModelDownloadJob | null>(null);
+  const [downloadBusy, setDownloadBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   async function checkSetup() {
@@ -19,12 +23,14 @@ export default function OnboardingPage() {
       const [deviceResponse, runtimeResponse, recommendationsResponse, modelsResponse] = await Promise.all([
         apiFetch("/api/v1/local-ai/device", { cache: "no-store" }),
         apiFetch("/api/v1/local-ai/diagnostics", { cache: "no-store" }),
-        apiFetch("/api/v1/local-ai/recommendations", { cache: "no-store" }),\n        apiFetch("/api/v1/local-ai/models", { cache: "no-store" }),
+        apiFetch("/api/v1/local-ai/recommendations", { cache: "no-store" }),
+        apiFetch("/api/v1/local-ai/models", { cache: "no-store" }),
       ]);
       if (!deviceResponse.ok || !runtimeResponse.ok || !recommendationsResponse.ok || !modelsResponse.ok) throw new Error("Blinky could not read local setup information. Restart the app and try again.");
       setDevice(await deviceResponse.json() as DeviceInfo);
       setRuntime(await runtimeResponse.json() as RuntimeInfo);
-      setRecommendations(await recommendationsResponse.json() as ModelRecommendations);\n      setModelInventory(await modelsResponse.json() as LocalModelInventory);
+      setRecommendations(await recommendationsResponse.json() as ModelRecommendations);
+      setModelInventory(await modelsResponse.json() as LocalModelInventory);
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not check this device."); }
     finally { setLoading(false); }
   }
