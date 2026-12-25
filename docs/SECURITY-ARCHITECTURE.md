@@ -15,3 +15,6 @@
 ## Current limitations
 
 This is an early local-development feature, not a production-secured deployment. Authentication, authorization, encrypted file storage, antivirus scanning, rate limiting, audit events, backup/restore, and per-workspace access control are not implemented. The API has no user authentication and the knowledge endpoints are not safe to expose publicly. Do not expose this service to the public internet or upload sensitive customer data yet.
+
+
+- Chunk preparation: chunks are generated locally from extracted text with fixed size and overlap limits. Each chunk retains its source document ID and character offsets; a SHA-256 hash is recorded for integrity and later duplicate analysis. Chunk reads are currently local-development endpoints and inherit the knowledge API's lack of authentication.
