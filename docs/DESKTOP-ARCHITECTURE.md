@@ -29,7 +29,7 @@ The desktop launcher must create the parent directory for the SQLite file before
 1. Finish desktop-safe API startup and local-only security controls.
 2. Confirm all Alembic migrations run on SQLite and PostgreSQL.
 3. Build the Next.js app as static assets (`apps/web/out`) and verify all routes work without a Next.js server.
-4. Bundle the FastAPI API as a platform-specific executable sidecar.
+4. Bundle the FastAPI API as a platform-specific executable sidecar using the PyInstaller spec in `apps/api/desktop.spec`.
 5. Add the Tauri shell, controlled sidecar lifecycle, app-data paths, and installer configuration.
 6. Build and manually test macOS and Windows installers on their native operating systems.
 7. Add release signing/notarization only when signing credentials and the associated costs are explicitly approved.
@@ -57,3 +57,17 @@ Unsigned installers can be produced without a paid signing service, but macOS Ga
 ## Current status
 
 This document records the selected direction and constraints. It does not claim that a desktop installer or production-ready desktop runtime exists yet.
+
+
+## Python sidecar bundle groundwork
+
+The API includes a native entry point at `apps/api/desktop_entry.py` and a PyInstaller one-directory spec at `apps/api/desktop.spec`. The launcher must provide `BLINKY_DESKTOP_MODE=true`, a fresh random `BLINKY_DESKTOP_TOKEN`, `BLINKY_DESKTOP_PORT`, an absolute file-backed SQLite `DATABASE_URL`, and an absolute `UPLOADS_DIRECTORY`. The entry point refuses to start without these settings, creates the data directories, applies Alembic migrations before serving, and binds Uvicorn to `127.0.0.1` only.
+
+Build the API sidecar separately on each target operating system from the repository root:
+
+```bash
+python -m pip install -e "apps/api[desktop]"
+pyinstaller --noconfirm --clean apps/api/desktop.spec
+```
+
+The resulting `dist/blinky-api/` directory is platform-specific and must be included as a Tauri resource by the desktop packaging step. Do not copy a macOS build to Windows or vice versa. This packaging recipe is source groundwork only; no binary has been built or tested yet.
