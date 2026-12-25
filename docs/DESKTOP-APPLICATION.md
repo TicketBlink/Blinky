@@ -1,0 +1,62 @@
+# Blinky desktop application
+
+## Current implementation
+
+The Tauri v2 shell lives in `apps/desktop`. It loads the static Next.js export, starts the bundled Python API as a child process, and stops that process when the application exits.
+
+At startup the shell:
+
+1. Resolves the operating-system application-data directory.
+2. Creates an uploads directory there (POSIX permissions are restricted to the current user).
+3. Selects a currently unused loopback port and generates a fresh 256-bit random token.
+4. Starts the packaged API with desktop mode enabled, production environment, a file-backed SQLite URL, and absolute data paths.
+5. Waits for the API TCP listener before exposing the runtime configuration to the frontend through the `get_api_config` Tauri command.
+6. Kills and waits for the API process on application exit.
+
+The frontend API client obtains the port and token only through the Tauri IPC command. The token is not written to the static frontend bundle or URL. The desktop WebView uses a restrictive Content Security Policy and the API binds to `127.0.0.1`.
+
+## Build prerequisites
+
+- Node.js 22 or newer and npm 10 or newer.
+- Rust stable and the platform's Tauri prerequisites.
+- Python 3.11 or newer for building the API sidecar.
+- macOS builds must run on macOS; Windows builds must run on Windows.
+- Ollama is installed separately. Model weights are not bundled.
+
+Install JavaScript dependencies from the repository root:
+
+```bash
+npm install
+```
+
+Build the API sidecar from the repository root on the target operating system:
+
+```bash
+python -m pip install -e "apps/api[desktop]"
+pyinstaller --noconfirm --clean --distpath apps/desktop/resources --workpath apps/api/build apps/api/desktop.spec
+```
+
+This must produce `apps/desktop/resources/blinky-api/blinky-api` on macOS or `apps/desktop/resources/blinky-api/blinky-api.exe` on Windows, alongside the PyInstaller `_internal` directory.
+
+## Run and package
+
+From the repository root:
+
+```bash
+npm run desktop:dev
+npm run desktop:build
+```
+
+The build produces the native platform's configured installer target (DMG on macOS, NSIS installer on Windows). Run the build on each native operating system. Do not copy one platform's sidecar or installer to another platform.
+
+## Current limitations and release gates
+
+- No DMG or Windows installer is committed or claimed to have been built by this change.
+- The API sidecar and Tauri application have not yet been compiled or run in this environment.
+- The shell waits for the API TCP listener; a full end-to-end startup test must verify migrations, authenticated HTTP requests, uploads, app exit cleanup, and restart behavior.
+- The current frontend token bridge is available to JavaScript executing in the trusted desktop WebView. The CSP reduces remote script exposure, but a future security review must also assess dependency supply-chain risk and any local XSS before release.
+- The port reservation is selected then released before the child binds; a local process could race to claim it. The API token still prevents unauthenticated access, but a future launcher hardening step should consider socket activation or another race-resistant port handoff.
+- Unsigned installers may show Gatekeeper or SmartScreen warnings. Signing/notarization is not configured and must not be represented as complete.
+- The desktop edition is single-user local software. It is not a multi-user server deployment.
+
+Do not distribute a desktop release until native builds and the end-to-end security checks pass.
