@@ -61,6 +61,25 @@ def prepare_desktop_runtime() -> tuple[int, Path]:
     return port, uploads_path
 
 
+def find_safety_backup(app_data: Path) -> Path | None:
+    """Find the newest safe pre-restore archive, including the legacy fixed name."""
+    candidates = sorted(
+        (
+            path
+            for path in app_data.glob("pre-restore-backup-*.zip")
+            if not path.is_symlink() and path.is_file()
+        ),
+        key=lambda path: path.name,
+        reverse=True,
+    )
+    if candidates:
+        return candidates[0]
+    legacy = app_data / "pre-restore-backup.zip"
+    if legacy.is_symlink() or not legacy.is_file():
+        return None
+    return legacy
+
+
 def run() -> None:
     port, uploads_path = prepare_desktop_runtime()
     database_url = make_url(get_settings().database_url)
@@ -87,28 +106,12 @@ def run() -> None:
     try:
         command.upgrade(migration_config, "head")
     except Exception as migration_error:
-        recovery_candidates = sorted(
-            (
-                path
-                for path in database_path.parent.glob("pre-restore-backup-*.zip")
-                if not path.is_symlink() and path.is_file()
-            ),
-            key=lambda path: path.name,
-            reverse=True,
-        )
-        # Support the original fixed filename for recovery archives created by
-        # earlier Blinky builds, while preferring the timestamped format.
-        legacy_safety_backup = database_path.parent / "pre-restore-backup.zip"
-        safety_backup = (
-            recovery_candidates[0]
-            if recovery_candidates
-            else legacy_safety_backup
-        )
+        # Prefer timestamped recovery points, but support archives from older builds.
+        safety_backup = find_safety_backup(database_path.parent)
         if not (
             restore_applied
             and safety_backup_created
-            and not safety_backup.is_symlink()
-            and safety_backup.is_file()
+            and safety_backup is not None
         ):
             raise
         recovery_archive = database_path.parent / ".pre-restore-recovery.zip"
