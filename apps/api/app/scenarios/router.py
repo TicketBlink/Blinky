@@ -9,8 +9,8 @@ from app.db.session import get_db
 from app.knowledge.models import KnowledgeChunk, KnowledgeDocument
 from app.local_ai.client import evaluate_simulation, generate_customer_turn
 from app.local_ai.models import LocalAIProfile
-from app.scenarios.models import SimulationRun, TestScenario
-from app.scenarios.schemas import RunCreate, RunRead, ScenarioCreate, ScenarioRead, ScenarioUpdate, SecurityScenarioImport, TargetReply
+from app.scenarios.models import SimulationBatch, SimulationRun, TestScenario
+from app.scenarios.schemas import BatchCreate, BatchSummary, RunCreate, RunRead, ScenarioCreate, ScenarioRead, ScenarioUpdate, SecurityScenarioImport, TargetReply
 from app.scenarios.security_checks import run_deterministic_security_checks
 from app.scenarios.security_library import get_security_attack_scenario, list_security_attack_scenarios
 
@@ -138,6 +138,82 @@ def delete_scenario(scenario_id: str, db: DbSession):
         raise HTTPException(status_code=409, detail="This scenario has run history and cannot be deleted. Archive it instead.")
     db.delete(scenario)
     db.commit()
+
+
+@router.post("/simulation-batches", response_model=BatchSummary, status_code=status.HTTP_201_CREATED)
+def create_simulation_batch(payload: BatchCreate, db: DbSession):
+    """Atomically queue up to 100 reviewed scenarios for isolated manual runs."""
+    if len(set(payload.scenario_ids)) != len(payload.scenario_ids):
+        raise HTTPException(status_code=422, detail="A scenario can appear only once in a batch.")
+    scenarios = list(db.scalars(select(TestScenario).where(TestScenario.id.in_(payload.scenario_ids))).all())
+    by_id = {scenario.id: scenario for scenario in scenarios}
+    missing = [scenario_id for scenario_id in payload.scenario_ids if scenario_id not in by_id]
+    if missing:
+        raise HTTPException(status_code=404, detail="One or more selected scenarios no longer exist.")
+    not_ready = [by_id[scenario_id].title for scenario_id in payload.scenario_ids if by_id[scenario_id].status != "ready"]
+    if not_ready:
+        raise HTTPException(status_code=409, detail="Every scenario in a batch must be reviewed and marked ready.")
+
+    batch = SimulationBatch(requested_count=len(payload.scenario_ids))
+    db.add(batch)
+    db.flush()
+    for scenario_id in payload.scenario_ids:
+        db.add(SimulationRun(
+            scenario_id=scenario_id,
+            batch_id=batch.id,
+            status="not_started",
+            execution_mode="batch_manual",
+            transcript_json=json.dumps([]),
+        ))
+    db.commit()
+    db.refresh(batch)
+    return {
+        "id": batch.id,
+        "requested_count": batch.requested_count,
+        "queued_count": batch.requested_count,
+        "in_progress_count": 0,
+        "completed_count": 0,
+        "evaluated_count": 0,
+        "created_at": batch.created_at,
+    }
+
+
+@router.get("/simulation-batches", response_model=list[BatchSummary])
+def list_simulation_batches(db: DbSession):
+    """Return bounded summaries for the 50 most recent batches."""
+    batches = list(db.scalars(select(SimulationBatch).order_by(SimulationBatch.created_at.desc()).limit(50)).all())
+    if not batches:
+        return []
+    batch_ids = [batch.id for batch in batches]
+    runs = list(db.scalars(select(SimulationRun).where(SimulationRun.batch_id.in_(batch_ids))).all())
+    counts: dict[str, dict[str, int]] = {
+        batch_id: {"queued": 0, "in_progress": 0, "completed": 0, "evaluated": 0}
+        for batch_id in batch_ids
+    }
+    for run in runs:
+        current = counts.get(run.batch_id)
+        if current is None:
+            continue
+        if run.status == "not_started":
+            current["queued"] += 1
+        elif run.status == "in_progress":
+            current["in_progress"] += 1
+        elif run.status == "completed":
+            current["completed"] += 1
+        if run.result_json:
+            current["evaluated"] += 1
+    return [
+        {
+            "id": batch.id,
+            "requested_count": batch.requested_count,
+            "queued_count": counts[batch.id]["queued"],
+            "in_progress_count": counts[batch.id]["in_progress"],
+            "completed_count": counts[batch.id]["completed"],
+            "evaluated_count": counts[batch.id]["evaluated"],
+            "created_at": batch.created_at,
+        }
+        for batch in batches
+    ]
 
 
 @router.get("/simulation-runs", response_model=list[RunRead])
