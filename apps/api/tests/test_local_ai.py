@@ -92,6 +92,7 @@ def test_customer_turn_generation_uses_bounded_json_prompt(monkeypatch) -> None:
         "available": True, "models": [{"name": "simulator:8b"}]
     })
     captured = {}
+
     def fake_request(base_url, path, payload, **kwargs):
         captured.update(payload)
         return {"response": '{"message":"Could you explain the return window?"}'}
