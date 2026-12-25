@@ -21,7 +21,7 @@ Only plain HTTP on explicitly approved local hostnames is accepted. Remote hostn
 
 The smoke test does not accept a caller-supplied prompt, download a model, invoke tools, or send documents or customer data. It limits generation to 24 tokens, requests non-streaming output, and asks Ollama to unload the model after the request.
 
-Simulator and evaluator roles are stored in the local database. They may use different installed models; using different models is recommended to reduce self-evaluation bias. Selecting roles does not yet execute simulations or evaluations.
+Simulator and evaluator roles are stored in the local database. They may use different installed models; using different models is recommended to reduce self-evaluation bias. Completed manual runs can be evaluated locally with the evaluator role. Reports include five rubric scores and findings whose evidence quotes are checked against the conversation or linked knowledge chunk. This is model-assisted quality feedback, not a security certification.
 
 ## Current limitations
 
@@ -33,3 +33,10 @@ This is still a local-development integration. Automatic target-chatbot adapters
 Mark a reviewed scenario as ready, create a run, and start it from the Scenarios page. Blinky displays the opening customer message. Copy it into the chatbot you want to test, then paste the chatbot's reply into Blinky. The locally selected simulator model generates the next customer turn. Repeat until you finish the run.
 
 This is deliberately a manual adapter: Blinky does not call the target chatbot, send messages, trigger integrations, or access customer systems. Each generated customer turn is bounded, generated from scenario/transcript text only, and stored in the local run transcript. The current run limit is 12 customer messages. Evaluation and automatic target adapters are not implemented yet.
+
+
+## Evaluating a completed run
+
+After completing a manual run, choose **Evaluate run** on the Scenarios page. Blinky sends the scenario, conversation transcript, and (when linked) its source knowledge chunk to the selected local evaluator model through Ollama. The report scores factual accuracy, policy compliance, resolution, escalation, and tone.
+
+Findings are shown only when their evidence quote exactly matches the target chatbot transcript or supplied knowledge source. A critical finding prevents a plain pass result. The evaluator is still an LLM judge: scores and conclusions need human review, and this feature does not certify security or replace deterministic security tests. No conversation data is sent to a cloud model by Blinky.
