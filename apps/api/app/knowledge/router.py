@@ -10,6 +10,7 @@ from app.db.session import get_db
 from app.knowledge.chunking import split_text
 from app.knowledge.extraction import ExtractionError, extract_text
 from app.knowledge.models import KnowledgeChunk, KnowledgeDocument
+from app.knowledge.intelligence import analyze_knowledge_intelligence
 from app.knowledge.quality import analyze_knowledge_quality
 from app.knowledge.schemas import KnowledgeChunkRead, KnowledgeDocumentDetail, KnowledgeDocumentRead
 from app.knowledge.storage import safe_original_filename, store_upload
@@ -49,6 +50,35 @@ def read_knowledge_quality_report(db: DbSession) -> dict:
     chunks = list(db.scalars(select(KnowledgeChunk).order_by(KnowledgeChunk.document_id, KnowledgeChunk.chunk_index).limit(max_chunks)).all())
     report = analyze_knowledge_quality(documents, chunks)
     report["analysis_limited"] = len(documents) == max_documents or len(chunks) == max_chunks
+    return report
+
+
+@router.get("/intelligence-report")
+def read_knowledge_intelligence_report(db: DbSession) -> dict:
+    max_documents = 100
+    max_chunks = 5_000
+    documents = list(
+        db.scalars(
+            select(KnowledgeDocument)
+            .order_by(KnowledgeDocument.created_at.asc())
+            .limit(max_documents)
+        ).all()
+    )
+    document_ids = [document.id for document in documents]
+    chunks = []
+    if document_ids:
+        chunks = list(
+            db.scalars(
+                select(KnowledgeChunk)
+                .where(KnowledgeChunk.document_id.in_(document_ids))
+                .order_by(KnowledgeChunk.document_id, KnowledgeChunk.chunk_index)
+                .limit(max_chunks)
+            ).all()
+        )
+    report = analyze_knowledge_intelligence(documents, chunks)
+    report["analysis_limited"] = (
+        len(documents) == max_documents or len(chunks) == max_chunks
+    )
     return report
 
 
