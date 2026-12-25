@@ -287,3 +287,20 @@ def test_model_recommendations_handle_unknown_memory_and_disk(monkeypatch) -> No
     assert result["memory_tier"] == "unknown"
     assert result["disk_status"] == "unknown"
     assert result["simulator_model"] == "qwen3.5:0.8b"
+
+
+def test_ollama_http_errors_preserve_status_for_safe_handling(monkeypatch) -> None:
+    from urllib.error import HTTPError
+    import app.local_ai.client as client
+
+    class FailingOpener:
+        def open(self, request, timeout):
+            raise HTTPError(request.full_url, 500, "server error", {}, None)
+
+    monkeypatch.setattr(client, "build_opener", lambda *args, **kwargs: FailingOpener())
+    try:
+        client._request_json("http://localhost:11434", "/api/version")
+    except client.OllamaHTTPError as exc:
+        assert exc.status_code == 500
+    else:
+        raise AssertionError("Expected an Ollama HTTP error with its status code")
