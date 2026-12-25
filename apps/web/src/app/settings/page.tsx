@@ -24,6 +24,8 @@ export default function SettingsPage() {
   const [evaluatorModel, setEvaluatorModel] = useState("");
   const [savingRoles, setSavingRoles] = useState(false);
   const [roleNotice, setRoleNotice] = useState("");
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [backupNotice, setBackupNotice] = useState("");
 
   async function refresh() {
     setBusy(true); setError("");
@@ -53,6 +55,31 @@ export default function SettingsPage() {
     finally { setSavingRoles(false); }
   }
 
+  async function downloadBackup() {
+    setBackupBusy(true); setError(""); setBackupNotice("");
+    try {
+      const response = await apiFetch("/api/v1/desktop/backup", { method: "GET", cache: "no-store" });
+      if (!response.ok) {
+        const data = await response.json().catch(() => null) as { detail?: string } | null;
+        throw new Error(data?.detail ?? "Could not create a backup.");
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "blinky-backup.zip";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setBackupNotice("Backup created. Store the ZIP somewhere separate and secure.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not create a backup.");
+    } finally {
+      setBackupBusy(false);
+    }
+  }
+
   async function testModel(model: string) {
     setTesting(model); setError(""); setTestResult(null);
     try {
@@ -68,6 +95,12 @@ export default function SettingsPage() {
     <div className="knowledge-breadcrumb"><a href="/">Workspace</a><span>/</span>Settings</div>
     <div className="knowledge-heading"><div><div className="eyebrow">LOCAL MODEL CONFIGURATION</div><h1>Settings</h1><p>Connect Blinky to an AI runtime running on infrastructure you control.</p></div><button className="upload-button" type="button" disabled={busy} onClick={() => void refresh()}>{busy ? "Checking…" : "Refresh runtime"}</button></div>
     {error && <div className="message error" role="alert">{error}</div>}
+    <section className="quality-panel">
+      <div className="quality-heading"><div><h2>Data backup</h2><p>Export your local database, knowledge documents, scenarios, transcripts, and evaluation reports to a ZIP file.</p></div></div>
+      <button className="upload-button" type="button" disabled={backupBusy} onClick={() => void downloadBackup()}>{backupBusy ? "Creating backup…" : "Download backup"}</button>
+      {backupNotice && <p className="message success" role="status">{backupNotice}</p>}
+      <p className="knowledge-footnote">Backups stay on this computer until you choose where to save them. The archive contains sensitive business information. Restore is not available yet; keep your original Blinky data until a verified restore feature is released. Ollama model files are not included.</p>
+    </section>
     <section className="quality-panel">
       <div className="quality-heading"><div><h2>Ollama runtime</h2><p>Local model discovery · no cloud API key required</p></div><span className={"severity " + (result?.available ? "" : "warning")}>{busy ? "Checking" : result?.available ? "Connected" : "Unavailable"}</span></div>
       <p>{result?.message ?? (busy ? "Checking the configured local Ollama address…" : "No runtime result.")}</p>
