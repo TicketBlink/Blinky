@@ -51,6 +51,8 @@ def prepare_desktop_runtime() -> tuple[int, Path]:
     if not 0 <= port <= 65535:
         raise RuntimeError("BLINKY_DESKTOP_PORT must be between 0 and 65535.")
 
+    if database_path.is_symlink() or uploads_path.is_symlink():
+        raise RuntimeError("Desktop database and knowledge paths must not be symbolic links.")
     database_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     uploads_path.mkdir(parents=True, exist_ok=True, mode=0o700)
     if os.name != "nt":
@@ -63,6 +65,12 @@ def run() -> None:
     port, uploads_path = prepare_desktop_runtime()
     database_url = make_url(get_settings().database_url)
     database_path = Path(database_url.database).expanduser()
+    root = resource_root()
+    alembic_config_path = root / "alembic.ini"
+    migrations_path = root / "migrations"
+    if not alembic_config_path.is_file() or not migrations_path.is_dir():
+        raise RuntimeError("Bundled database migration resources are missing.")
+
     pending_restore = database_path.parent / "pending_restore.zip"
     try:
         restore_applied, safety_backup_created = apply_pending_restore(
@@ -73,12 +81,6 @@ def run() -> None:
         )
     except BackupError as error:
         raise RuntimeError(f"A pending desktop restore could not be applied: {error}") from error
-
-    root = resource_root()
-    alembic_config_path = root / "alembic.ini"
-    migrations_path = root / "migrations"
-    if not alembic_config_path.is_file() or not migrations_path.is_dir():
-        raise RuntimeError("Bundled database migration resources are missing.")
 
     migration_config = Config(str(alembic_config_path))
     migration_config.set_main_option("script_location", str(migrations_path))
