@@ -7,8 +7,9 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.db.session import get_db
+from app.knowledge.extraction import ExtractionError, extract_text
 from app.knowledge.models import KnowledgeDocument
-from app.knowledge.schemas import KnowledgeDocumentRead
+from app.knowledge.schemas import KnowledgeDocumentDetail, KnowledgeDocumentRead
 from app.knowledge.storage import safe_original_filename, store_upload
 
 router = APIRouter(prefix="/knowledge/documents", tags=["knowledge"])
@@ -25,6 +26,14 @@ def list_documents(db: DbSession) -> list[KnowledgeDocument]:
     return list(db.scalars(statement).all())
 
 
+@router.get("/{document_id}", response_model=KnowledgeDocumentDetail)
+def read_document(document_id: str, db: DbSession) -> KnowledgeDocument:
+    document = db.get(KnowledgeDocument, document_id)
+    if document is None:
+        raise HTTPException(status_code=404, detail="Knowledge document not found.")
+    return document
+
+
 @router.post("", response_model=KnowledgeDocumentRead, status_code=status.HTTP_201_CREATED)
 async def upload_document(
     db: DbSession,
@@ -32,7 +41,9 @@ async def upload_document(
     upload_directory: Annotated[Path, Depends(get_upload_directory)],
 ) -> KnowledgeDocument:
     settings = get_settings()
-    storage_name, size_bytes, extension = await store_upload(file, upload_directory, settings.max_upload_size_bytes)
+    storage_name, size_bytes, extension = await store_upload(
+        file, upload_directory, settings.max_upload_size_bytes
+    )
     document = KnowledgeDocument(
         original_filename=safe_original_filename(file.filename)[:255],
         storage_filename=storage_name,
@@ -40,7 +51,16 @@ async def upload_document(
         file_extension=extension,
         size_bytes=size_bytes,
         status="uploaded",
+        processing_status="pending",
     )
+    try:
+        document.extracted_text = extract_text(upload_directory / storage_name, extension)
+        document.extracted_characters = len(document.extracted_text)
+        document.processing_status = "processed"
+    except ExtractionError as error:
+        document.processing_status = "failed"
+        document.extraction_error = str(error)[:255]
+
     try:
         db.add(document)
         db.commit()
