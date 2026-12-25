@@ -88,7 +88,9 @@ def run() -> None:
         access_log=False,
         reload=False,
     )
-    uvicorn.Server(server_config).run(sockets=[listener])
+    server = uvicorn.Server(server_config)
+    app.state.uvicorn_server = server
+    server.run(sockets=[listener])
 
 
 if __name__ == "__main__":
