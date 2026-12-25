@@ -9,7 +9,7 @@
 
 ## One-time local configuration
 
-From the repository root, copy .env.example to .env. Keep .env private; it is ignored by Git. The sample values are for local development only.
+From the repository root, run:\n\n```bash\ncp .env.example .env\n```\n\nKeep .env private; it is ignored by Git. The sample values are for local development only.
 
 ## Start PostgreSQL
 
