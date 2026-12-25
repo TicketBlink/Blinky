@@ -200,3 +200,23 @@ def test_runtime_diagnostics_report_running_version_and_model_count(monkeypatch)
     assert result["status"] == "running"
     assert result["version"] == "0.6.2"
     assert result["model_count"] == 1
+
+
+
+def test_model_smoke_test_reports_model_load_failure(monkeypatch) -> None:
+    import app.local_ai.client as client
+
+    monkeypatch.setattr(client, "list_local_models", lambda: {
+        "available": True, "models": [{"name": "qwen3:8b"}]
+    })
+    monkeypatch.setattr(
+        client,
+        "_request_json",
+        lambda *args, **kwargs: (_ for _ in ()).throw(client.OllamaHTTPError(500)),
+    )
+    try:
+        client.test_local_model("qwen3:8b")
+    except client.OllamaModelLoadError as exc:
+        assert "enough available memory" in str(exc)
+    else:
+        raise AssertionError("Expected an actionable model-load error")
