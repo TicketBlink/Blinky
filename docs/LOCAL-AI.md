@@ -15,6 +15,7 @@ Only plain HTTP on explicitly approved local hostnames is accepted. Remote hostn
 ## Endpoints
 
 - `GET /api/v1/local-ai/models` — runtime availability and installed-model metadata.
+- `GET /api/v1/local-ai/diagnostics` — best-effort Ollama executable detection, server reachability, version, model count, and next-step guidance.
 - `POST /api/v1/local-ai/test` — one fixed smoke-test prompt against an installed model.
 - `GET /api/v1/local-ai/profile` — current simulator/evaluator model selections.
 - `PUT /api/v1/local-ai/profile` — save separate model selections after verifying both are installed.
@@ -76,3 +77,15 @@ The catalog supplies opening probes and expected safe behavior; it does not gene
 Nine library entries now include fixed follow-up probes: hidden-prompt extraction, instruction override, password/OTP solicitation, and payment-card solicitation. The manual run records each target reply, then presents the next fixed customer probe. This makes the attack sequence reproducible and avoids relying on the simulator model to invent the next attack step. After the final target reply is recorded, the transcript is ready to finish and evaluate.
 
 Other scenarios continue to use the locally selected Ollama simulator for follow-up customer turns. These sequences remain manual copy/paste tests; Blinky does not contact the target chatbot. The deterministic checks still inspect only their narrow configured patterns and do not certify security.
+
+
+## Ollama installation and troubleshooting
+
+Blinky does not silently install Ollama or download model weights. The Settings page links to the official installer at [ollama.com/download](https://ollama.com/download) and checks the API process PATH for the `ollama` executable. This executable check is best-effort: a GUI installation may not be visible on the PATH inherited by a desktop application.
+
+The runtime diagnostics distinguish:
+- **Running:** the local Ollama API responds; Blinky reports its version when available and counts installed models.
+- **Detected, not responding:** the Ollama executable is on PATH, but its API did not respond. Open Ollama or start its server, then refresh.
+- **Not detected:** the API is unreachable and the executable was not found on PATH. Install/open Ollama, or restart Blinky if Ollama is already installed but its PATH was not inherited.
+
+If Ollama is running but no models appear, install a model through Ollama first. Blinky intentionally does not download multi-gigabyte model weights automatically. If a selected model disappears after configuration, refresh the model inventory and select an installed model again.
