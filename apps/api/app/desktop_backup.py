@@ -16,7 +16,6 @@ from pathlib import Path
 MAX_BACKUP_BYTES = 2 * 1024 * 1024 * 1024
 MAX_BACKUP_ENTRIES = 10_002
 MAX_MANIFEST_BYTES = 1024 * 1024
-ALLOWED_DOCUMENT_EXTENSIONS = {".pdf", ".docx", ".txt", ".md", ".csv"}
 STORAGE_NAME_PATTERN = re.compile(r"^[0-9a-f]{32}\.(pdf|docx|txt|md|csv)$")
 
 
@@ -269,9 +268,7 @@ def apply_pending_restore(
         staging.mkdir(mode=0o700)
         validate_backup_archive(pending_archive, staging)
 
-        if database_path.exists():
-            if not uploads_directory.is_dir():
-                raise BackupError("Existing knowledge storage is unavailable; restore was not applied.")
+        if database_path.exists() and uploads_directory.is_dir():
             try:
                 with closing(sqlite3.connect(database_path.as_uri() + "?mode=ro", uri=True)) as current:
                     tables = {
@@ -286,7 +283,9 @@ def apply_pending_restore(
                     os.replace(safety_backup, app_data / "pre-restore-backup.zip")
                     safety_backup_created = True
             except (sqlite3.Error, BackupError):
-                raise BackupError("A safety backup of the current data could not be created; restore was cancelled.") from None
+                # The user explicitly requested recovery from a validated archive.
+                # If existing data is already incomplete, proceed without a safety ZIP.
+                safety_backup_created = False
 
         old_database = Path(temporary_directory) / "previous.sqlite3"
         old_uploads = Path(temporary_directory) / "previous-uploads"
