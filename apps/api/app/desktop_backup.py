@@ -265,6 +265,9 @@ def apply_pending_restore(
         or uploads_directory.parent.resolve() != app_data
     ):
         raise BackupError("Desktop restore paths are unsafe.")
+    sidecar_paths = [Path(f"{database_path}{suffix}") for suffix in ("-wal", "-shm", "-journal")]
+    if any(path.is_symlink() or (path.exists() and not path.is_file()) for path in sidecar_paths):
+        raise BackupError("SQLite journal and sidecar paths are unsafe.")
 
     safety_backup_created = False
     with tempfile.TemporaryDirectory(prefix=".blinky-restore-", dir=app_data) as temporary_directory:
@@ -297,6 +300,7 @@ def apply_pending_restore(
         moved_uploads = False
         installed_database = False
         installed_uploads = False
+        moved_sidecars: list[tuple[Path, Path]] = []
         try:
             if database_path.exists():
                 os.replace(database_path, old_database)
@@ -304,6 +308,11 @@ def apply_pending_restore(
             if uploads_directory.exists():
                 os.replace(uploads_directory, old_uploads)
                 moved_uploads = True
+            for sidecar in sidecar_paths:
+                if sidecar.exists():
+                    previous_sidecar = Path(temporary_directory) / f"previous{sidecar.name.removeprefix(database_path.name)}"
+                    os.replace(sidecar, previous_sidecar)
+                    moved_sidecars.append((previous_sidecar, sidecar))
             os.replace(staging / "database.sqlite3", database_path)
             installed_database = True
             os.replace(staging / "knowledge", uploads_directory)
@@ -318,6 +327,9 @@ def apply_pending_restore(
                     os.replace(old_database, database_path)
                 if moved_uploads and old_uploads.exists():
                     os.replace(old_uploads, uploads_directory)
+                for previous_sidecar, original_sidecar in reversed(moved_sidecars):
+                    if previous_sidecar.exists():
+                        os.replace(previous_sidecar, original_sidecar)
             except Exception:
                 raise BackupError("Restore failed and automatic rollback was incomplete. Keep the pending backup file.") from None
             raise BackupError("Restore could not be applied; the original data was restored.") from error
