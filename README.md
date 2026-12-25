@@ -112,3 +112,16 @@ Please do not report security vulnerabilities in public issues. Follow the priva
 ## License
 
 Blinky is licensed under the [Apache License 2.0](LICENSE).
+
+
+## Current implementation
+
+The first working vertical slice is the local Knowledge Library:
+
+- Local document upload and bounded text extraction for PDF, DOCX, TXT, Markdown and CSV.
+- Source-linked chunks with character offsets and SHA-256 hashes.
+- Deterministic knowledge-quality checks for duplicate content, policy-number variations, suspicious instruction-like text and thin/unfinished FAQ content.
+- Deterministic FAQ candidate extraction and a starter support-topic coverage report. Answers are copied from source text only; Blinky does not invent answers in this stage.
+- Local Docker-based development; no hosted AI service or API key is required for these knowledge features.
+
+The API and workspace are still early local-development software. Authentication, workspace isolation, production upload hardening, semantic retrieval, chatbot adapters and the simulation/evaluation engine are not complete. Do not expose the current API publicly or upload sensitive customer data.
