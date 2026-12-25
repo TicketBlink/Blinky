@@ -13,6 +13,16 @@ GENERATION_TIMEOUT_SECONDS = 30
 SMOKE_TEST_PROMPT = "Reply with exactly this text and nothing else: BLINKY_LOCAL_MODEL_OK"
 
 
+class OllamaHTTPError(RuntimeError):
+    def __init__(self, status_code: int):
+        self.status_code = status_code
+        super().__init__("Ollama returned an HTTP error.")
+
+
+class OllamaModelLoadError(RuntimeError):
+    """A selected model was present in inventory but could not be loaded."""
+
+
 class _NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -157,19 +167,24 @@ def test_local_model(model_name: str) -> dict:
         raise ValueError("The selected model is not installed in the configured Ollama runtime.")
 
     started = time.perf_counter()
-    payload = _request_json(
-        settings.ollama_base_url,
-        "/api/generate",
-        {
-            "model": model_name,
-            "prompt": SMOKE_TEST_PROMPT,
+    try:
+        payload = _request_json(
+            settings.ollama_base_url,
+            "/api/generate",
+            {
+                "model": model_name,
+                "prompt": SMOKE_TEST_PROMPT,
             "stream": False,
             "keep_alive": "0",
             "options": {"temperature": 0, "num_predict": 24},
         },
-        timeout=GENERATION_TIMEOUT_SECONDS,
-        limit=MAX_GENERATION_RESPONSE_BYTES,
-    )
+            timeout=GENERATION_TIMEOUT_SECONDS,
+            limit=MAX_GENERATION_RESPONSE_BYTES,
+        )
+    except OllamaHTTPError as error:
+        raise OllamaModelLoadError(
+            "Ollama could not load this model. Confirm the model is installed and your computer has enough available memory."
+        ) from None
     output = payload.get("response")
     if not isinstance(output, str):
         raise RuntimeError("Ollama did not return generated text.")
