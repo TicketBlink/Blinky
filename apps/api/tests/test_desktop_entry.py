@@ -2,15 +2,15 @@ from types import SimpleNamespace
 
 import pytest
 
-from app import desktop_entry
+import desktop_entry
 
 
-def settings(database_url: str = "sqlite:////tmp/blinky-test/blinky.sqlite3", token: str = "x" * 64):
+def settings(tmp_path, database_url: str | None = None, token: str = "x" * 64):
     return SimpleNamespace(
         desktop_mode=True,
         desktop_api_token=token,
-        database_url=database_url,
-        uploads_directory="/tmp/blinky-test/uploads",
+        database_url=database_url or f"sqlite:///{(tmp_path / 'database' / 'blinky.sqlite3').as_posix()}",
+        uploads_directory=str(tmp_path / "uploads"),
     )
 
 
@@ -24,26 +24,26 @@ def test_desktop_runtime_requires_desktop_mode(monkeypatch) -> None:
         desktop_entry.prepare_desktop_runtime()
 
 
-def test_desktop_runtime_requires_long_token(monkeypatch) -> None:
-    monkeypatch.setattr(desktop_entry, "get_settings", lambda: settings(token="short"))
+def test_desktop_runtime_requires_long_token(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(desktop_entry, "get_settings", lambda: settings(tmp_path, token="short"))
     monkeypatch.setenv("BLINKY_DESKTOP_PORT", "43123")
     with pytest.raises(RuntimeError, match="BLINKY_DESKTOP_TOKEN"):
         desktop_entry.prepare_desktop_runtime()
 
 
-def test_desktop_runtime_rejects_non_sqlite_database(monkeypatch) -> None:
+def test_desktop_runtime_rejects_non_sqlite_database(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(
         desktop_entry,
         "get_settings",
-        lambda: settings(database_url="postgresql://localhost/blinky"),
+        lambda: settings(tmp_path, database_url="postgresql://localhost/blinky"),
     )
     monkeypatch.setenv("BLINKY_DESKTOP_PORT", "43123")
     with pytest.raises(RuntimeError, match="SQLite"):
         desktop_entry.prepare_desktop_runtime()
 
 
-def test_desktop_runtime_requires_valid_port(monkeypatch) -> None:
-    monkeypatch.setattr(desktop_entry, "get_settings", lambda: settings())
+def test_desktop_runtime_requires_valid_port(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(desktop_entry, "get_settings", lambda: settings(tmp_path))
     monkeypatch.setenv("BLINKY_DESKTOP_PORT", "70000")
     with pytest.raises(RuntimeError, match="TCP port"):
         desktop_entry.prepare_desktop_runtime()
