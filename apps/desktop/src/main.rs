@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use percent_encoding::{utf8_percent_encode, AsciiSet, CONTROLS};
 use rand::RngCore;
 use serde::Serialize;
 use std::{
@@ -13,6 +14,13 @@ use std::{
     time::{Duration, Instant},
 };
 use tauri::{Manager, RunEvent, State};
+
+const SQLITE_PATH_ENCODE_SET: &AsciiSet = &CONTROLS
+    .add(b' ')
+    .add(b'"')
+    .add(b'#')
+    .add(b'?')
+    .add(b'%');
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -57,7 +65,8 @@ fn new_token() -> String {
 
 fn sqlite_url(path: &std::path::Path) -> String {
     let path = path.to_string_lossy().replace('\\', "/");
-    format!("sqlite:///{path}")
+    let encoded_path = utf8_percent_encode(&path, SQLITE_PATH_ENCODE_SET);
+    format!("sqlite:///{encoded_path}")
 }
 
 fn sidecar_executable(resource_dir: &std::path::Path) -> PathBuf {
