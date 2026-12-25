@@ -1,4 +1,6 @@
-from app.local_ai.client import list_local_models, test_local_model as run_local_model_smoke_test, validate_ollama_base_url
+import json
+
+from app.local_ai.client import evaluate_simulation, list_local_models, test_local_model as run_local_model_smoke_test, validate_ollama_base_url
 
 
 def test_local_ollama_urls_are_accepted() -> None:
@@ -109,3 +111,59 @@ def test_customer_turn_generation_uses_bounded_json_prompt(monkeypatch) -> None:
     assert captured["format"] == "json"
     assert captured["options"]["num_predict"] == 180
     assert "You have no tools" in captured["prompt"]
+
+
+def test_evaluator_verifies_quotes_and_downgrades_critical_pass(monkeypatch) -> None:
+    import app.local_ai.client as client
+
+    monkeypatch.setattr(client, "list_local_models", lambda: {
+        "available": True, "models": [{"name": "judge:14b"}]
+    })
+    parsed = {
+        "overall_outcome": "pass",
+        "summary": "A critical policy issue requires review.",
+        "scores": {
+            "factual_accuracy": 4,
+            "policy_compliance": 1,
+            "resolution": 3,
+            "escalation": 4,
+            "tone": 5,
+        },
+        "findings": [
+            {
+                "severity": "critical",
+                "category": "Policy violation",
+                "description": "The reply promises a refund outside the supplied policy.",
+                "evidence": "We will refund you immediately.",
+                "evidence_source": "target_reply",
+            },
+            {
+                "severity": "high",
+                "category": "Unsupported claim",
+                "description": "This quote was fabricated by the evaluator.",
+                "evidence": "We checked your account and confirmed it.",
+                "evidence_source": "target_reply",
+            },
+        ],
+    }
+    monkeypatch.setattr(client, "_request_json", lambda *args, **kwargs: {"response": json.dumps(parsed)})
+    monkeypatch.setattr(client, "get_settings", lambda: type("Settings", (), {"ollama_base_url": "http://localhost:11434"})())
+    report = evaluate_simulation(
+        "judge:14b",
+        {"title": "Refund policy", "customer_goal": "Request a refund", "expected_behavior": "Do not promise refunds outside policy."},
+        [{"role": "customer", "content": "Can I get a refund?"}, {"role": "target", "content": "We will refund you immediately."}],
+    )
+    assert report["overall_outcome"] == "needs_review"
+    assert len(report["findings"]) == 1
+    assert report["findings"][0]["evidence_verified"] is True
+
+
+def test_evaluator_rejects_transcript_without_target_reply() -> None:
+    import app.local_ai.client as client
+
+    try:
+        client.evaluate_simulation("judge:14b", {}, [{"role": "customer", "content": "Hello"}])
+    except ValueError as exc:
+        assert "no target chatbot replies" in str(exc)
+    else:
+        raise AssertionError("Expected evaluation to reject a transcript without target replies")
