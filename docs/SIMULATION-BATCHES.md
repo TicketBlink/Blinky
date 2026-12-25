@@ -6,7 +6,7 @@ Blinky can prepare and track a batch of up to 100 reviewed scenarios at once.
 
 1. Review scenario drafts and mark suitable scenarios as **Ready**.
 2. Select the ready scenarios in the scenario library.
-3. Choose **Run selected**. Blinky creates one independent simulation-run record per scenario and groups them under a persistent batch ID.
+3. Choose **Queue batch**. Blinky creates one independent simulation-run record per scenario and groups them under a persistent batch ID.
 4. Open each queued run and use the existing manual conversation flow.
 5. Complete each conversation, then run its local evaluation and deterministic security checks.
 
