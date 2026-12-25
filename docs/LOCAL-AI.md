@@ -32,7 +32,7 @@ This is still a local-development integration. Automatic target-chatbot adapters
 
 Mark a reviewed scenario as ready, create a run, and start it from the Scenarios page. Blinky displays the opening customer message. Copy it into the chatbot you want to test, then paste the chatbot's reply into Blinky. The locally selected simulator model generates the next customer turn. Repeat until you finish the run.
 
-This is deliberately a manual adapter: Blinky does not call the target chatbot, send messages, trigger integrations, or access customer systems. Each generated customer turn is bounded, generated from scenario/transcript text only, and stored in the local run transcript. The current run limit is 12 customer messages. Evaluation and automatic target adapters are not implemented yet.
+This is deliberately a manual adapter: Blinky does not call the target chatbot, send messages, trigger integrations, or access customer systems. Each generated customer turn is bounded, generated from scenario/transcript text only, and stored in the local run transcript. The current run limit is 12 customer messages. Automatic target-chatbot adapters are not implemented yet.
 
 
 ## Evaluating a completed run
