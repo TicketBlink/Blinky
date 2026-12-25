@@ -118,7 +118,7 @@ fn wait_for_api(child: &mut Child, stdout: ChildStdout, token: &str) -> Result<u
         "tauri://localhost"
     };
     let request = format!(
-        "GET /health HTTP/1.1\\r\\nHost: 127.0.0.1:{port}\\r\\nOrigin: {origin}\\r\\nX-Blinky-Desktop-Token: {token}\\r\\nConnection: close\\r\\n\\r\\n"
+        "GET /health HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: {origin}\r\nX-Blinky-Desktop-Token: {token}\r\nConnection: close\r\n\r\n"
     );
     let health_deadline = Instant::now() + Duration::from_secs(5);
     loop {
