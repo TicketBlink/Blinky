@@ -16,7 +16,10 @@ export default function ScenariosPage() {
   const [expected, setExpected] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");\n  const [activeRunId, setActiveRunId] = useState("");\n  const [targetReply, setTargetReply] = useState("");\n  const [turnBusy, setTurnBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [activeRunId, setActiveRunId] = useState("");
+  const [targetReply, setTargetReply] = useState("");
+  const [turnBusy, setTurnBusy] = useState(false);
 
   async function refresh() {
     const results = await Promise.all([fetch(API + "/api/v1/scenarios", { cache: "no-store" }), fetch(API + "/api/v1/simulation-runs", { cache: "no-store" })]);
