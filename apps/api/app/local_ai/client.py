@@ -174,14 +174,14 @@ def test_local_model(model_name: str) -> dict:
             {
                 "model": model_name,
                 "prompt": SMOKE_TEST_PROMPT,
-            "stream": False,
-            "keep_alive": "0",
-            "options": {"temperature": 0, "num_predict": 24},
-        },
+                "stream": False,
+                "keep_alive": "0",
+                "options": {"temperature": 0, "num_predict": 24},
+            },
             timeout=GENERATION_TIMEOUT_SECONDS,
             limit=MAX_GENERATION_RESPONSE_BYTES,
         )
-    except OllamaHTTPError as error:
+    except OllamaHTTPError:
         raise OllamaModelLoadError(
             "Ollama could not load this model. Confirm the model is installed and your computer has enough available memory."
         ) from None
