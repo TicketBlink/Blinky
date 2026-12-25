@@ -7,6 +7,8 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.knowledge.models import KnowledgeChunk, KnowledgeDocument
+from app.local_ai.client import generate_customer_turn
+from app.local_ai.models import LocalAIProfile
 from app.scenarios.models import SimulationRun, TestScenario
 from app.scenarios.schemas import RunCreate, RunRead, ScenarioCreate, ScenarioRead, ScenarioUpdate, TargetReply
 
