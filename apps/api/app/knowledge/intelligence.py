@@ -121,8 +121,8 @@ def _extract_from_chunk(chunk: KnowledgeChunk, document: KnowledgeDocument) -> l
             continue
 
         # CSV extraction represents columns as tab-separated values.
-        if "\\t" in raw:
-            cells = [_clean(cell) for cell in raw.split("\\t", 1)]
+        if "\t" in raw:
+            cells = [_clean(cell) for cell in raw.split("\t", 1)]
             if len(cells) == 2 and "?" in cells[0] and len(cells[0]) <= 240:
                 found.append(
                     _candidate(
