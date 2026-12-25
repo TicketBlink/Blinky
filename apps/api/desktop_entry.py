@@ -87,8 +87,29 @@ def run() -> None:
     try:
         command.upgrade(migration_config, "head")
     except Exception as migration_error:
-        safety_backup = database_path.parent / "pre-restore-backup.zip"
-        if not (restore_applied and safety_backup_created and safety_backup.is_file()):
+        recovery_candidates = sorted(
+            (
+                path
+                for path in database_path.parent.glob("pre-restore-backup-*.zip")
+                if not path.is_symlink() and path.is_file()
+            ),
+            key=lambda path: path.name,
+            reverse=True,
+        )
+        # Support the original fixed filename for recovery archives created by
+        # earlier Blinky builds, while preferring the timestamped format.
+        legacy_safety_backup = database_path.parent / "pre-restore-backup.zip"
+        safety_backup = (
+            recovery_candidates[0]
+            if recovery_candidates
+            else legacy_safety_backup
+        )
+        if not (
+            restore_applied
+            and safety_backup_created
+            and not safety_backup.is_symlink()
+            and safety_backup.is_file()
+        ):
             raise
         recovery_archive = database_path.parent / ".pre-restore-recovery.zip"
         if recovery_archive.exists():
