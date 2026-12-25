@@ -99,6 +99,9 @@ def test_apply_restore_preserves_previous_data_backup(tmp_path: Path) -> None:
     incoming = _make_backup(tmp_path / "incoming", incoming_name, b"%PDF-1.7\nnew data")
     pending = tmp_path / "pending_restore.zip"
     pending.write_bytes(incoming.read_bytes())
+    # A legacy recovery archive must never be silently overwritten.
+    legacy_recovery = tmp_path / "pre-restore-backup.zip"
+    legacy_recovery.write_bytes(b"keep earlier recovery point")
 
     applied, safety_backup_created = apply_pending_restore(database, uploads, pending)
     assert applied is True
@@ -111,9 +114,10 @@ def test_apply_restore_preserves_previous_data_backup(tmp_path: Path) -> None:
             "SELECT storage_filename FROM knowledge_documents"
         ).fetchone()[0] == incoming_name
 
-    safety_backup = tmp_path / "pre-restore-backup.zip"
-    assert safety_backup.is_file()
-    with zipfile.ZipFile(safety_backup) as archive:
+    assert legacy_recovery.read_bytes() == b"keep earlier recovery point"
+    recovery_points = list(tmp_path.glob("pre-restore-backup-*.zip"))
+    assert len(recovery_points) == 1
+    with zipfile.ZipFile(recovery_points[0]) as archive:
         assert archive.read(f"knowledge/{current_name}") == b"current data"
 
 
