@@ -78,7 +78,7 @@ def test_smoke_test_rejects_uninstalled_model(monkeypatch) -> None:
     })
     monkeypatch.setattr(client, "_request_json", lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("must not invoke")))
     try:
-        test_local_model("untrusted-model")
+        run_local_model_smoke_test("untrusted-model")
     except ValueError:
         pass
     else:
