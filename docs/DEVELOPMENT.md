@@ -75,3 +75,16 @@ After successful extraction, Blinky deterministically splits each document into 
 Use `GET /api/v1/knowledge/documents/quality-report` or the **Analyze quality** action in the Knowledge Library. The first-pass report runs locally without an AI model and checks for identical chunks across sources, numeric variations in similarly worded policy statements, instruction-like text, very short extracted sources, and FAQ-like questions without substantial following text. Findings include source document IDs and short evidence excerpts.
 
 These are review candidates, not authoritative conclusions. The analyzer can miss subtle conflicts and can flag harmless wording. A clean report does not prove that the knowledge is complete, correct, or safe. Review all warnings manually.
+
+
+## Knowledge intelligence and FAQ discovery
+
+Use `GET /api/v1/knowledge/documents/intelligence-report` or **Analyze coverage & FAQs** in the Knowledge Library. The report scans up to 100 documents and 5,000 chunks and provides:
+
+- Explicit FAQ candidates extracted from question-mark lines, simple Q/A prefixes, and tab-delimited question/answer rows.
+- Answers copied from adjacent source text only; missing answers remain blank and are clearly marked.
+- Source document, chunk, and character-offset references for every detected FAQ candidate.
+- A starter support-topic taxonomy covering shipping, returns, refunds, billing, accounts, products, warranty, cancellations, privacy, subscriptions, escalation, and business hours.
+- Examples of source chunks supporting each detected topic, plus topics not detected.
+
+This is deterministic local analysis, not semantic AI. Topic gaps are prompts for human review, not requirements. It does not create FAQ answers, decide policy truth, or prove that a topic is irrelevant. Check each candidate against the original source before using it. The endpoint is unauthenticated local-development functionality; do not expose it publicly.
