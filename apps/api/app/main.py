@@ -1,3 +1,4 @@
+import asyncio
 import hmac
 from contextlib import asynccontextmanager
 
@@ -18,7 +19,10 @@ DESKTOP_LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    yield
+    try:
+        yield
+    finally:
+        engine.dispose()
 
 
 settings = get_settings()
@@ -38,6 +42,7 @@ app = FastAPI(
     openapi_url=None if settings.desktop_mode else "/openapi.json",
     lifespan=lifespan,
 )
+
 
 def get_desktop_allowed_origins() -> set[str]:
     origins = set(DESKTOP_ALLOWED_ORIGINS)
@@ -99,3 +104,15 @@ def ready() -> dict[str, str]:
     except SQLAlchemyError:
         raise HTTPException(status_code=503, detail="Database is not ready.") from None
     return {"status": "ready", "database": "ok"}
+
+
+@app.post("/desktop/shutdown", tags=["operations"])
+async def desktop_shutdown(request: Request) -> dict[str, str]:
+    if not settings.desktop_mode:
+        raise HTTPException(status_code=404, detail="Not found.")
+    server = getattr(request.app.state, "uvicorn_server", None)
+    if server is None:
+        raise HTTPException(status_code=503, detail="Desktop shutdown is unavailable.")
+    # Let the HTTP response leave the socket before asking Uvicorn to stop.
+    asyncio.get_running_loop().call_later(0.25, setattr, server, "should_exit", True)
+    return {"status": "shutting_down"}

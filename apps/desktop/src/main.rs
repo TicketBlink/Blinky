@@ -38,8 +38,21 @@ impl DesktopRuntime {
     fn shutdown(&self) {
         if let Ok(mut guard) = self.child.lock() {
             if let Some(child) = guard.as_mut() {
-                let _ = child.kill();
-                let _ = child.wait();
+                request_graceful_shutdown(&self.api);
+                let deadline = Instant::now() + Duration::from_secs(5);
+                loop {
+                    match child.try_wait() {
+                        Ok(Some(_)) => break,
+                        Ok(None) if Instant::now() < deadline => {
+                            thread::sleep(Duration::from_millis(100));
+                        }
+                        _ => {
+                            let _ = child.kill();
+                            let _ = child.wait();
+                            break;
+                        }
+                    }
+                }
             }
             *guard = None;
         }
@@ -72,6 +85,26 @@ fn sqlite_url(path: &std::path::Path) -> String {
 fn sidecar_executable(resource_dir: &std::path::Path) -> PathBuf {
     let name = if cfg!(windows) { "blinky-api.exe" } else { "blinky-api" };
     resource_dir.join("blinky-api").join(name)
+}
+
+fn request_graceful_shutdown(api: &ApiConfig) {
+    let address = SocketAddr::from(([127, 0, 0, 1], api.port));
+    let origin = if cfg!(debug_assertions) {
+        "http://localhost:3000"
+    } else if cfg!(target_os = "windows") {
+        "http://tauri.localhost"
+    } else {
+        "tauri://localhost"
+    };
+    if let Ok(mut stream) = TcpStream::connect_timeout(&address, Duration::from_secs(1)) {
+        let _ = stream.set_write_timeout(Some(Duration::from_secs(1)));
+        let request = format!(
+            "POST /desktop/shutdown HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nOrigin: {}\r\nX-Blinky-Desktop-Token: {}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            api.port, origin, api.token
+        );
+        let _ = stream.write_all(request.as_bytes());
+        let _ = stream.flush();
+    }
 }
 
 /// Capture bounded startup diagnostics without writing them to disk.
@@ -119,7 +152,6 @@ fn startup_error(message: &str, diagnostics: &Arc<Mutex<String>>) -> String {
 }
 
 /// Read the actual port chosen by the child after it has bound its own socket.
-/// This avoids releasing a reserved port and racing another local process.
 fn wait_for_api(child: &mut Child, stdout: ChildStdout, token: &str) -> Result<u16, String> {
     let (sender, receiver) = mpsc::channel();
     thread::spawn(move || {
@@ -127,9 +159,6 @@ fn wait_for_api(child: &mut Child, stdout: ChildStdout, token: &str) -> Result<u
         for line in reader.lines() {
             match line {
                 Ok(line) => {
-                    // Forward only the one-time readiness message, but keep draining
-                    // stdout for the lifetime of the child. Otherwise a verbose API
-                    // process could fill the pipe and block while serving requests.
                     if line.starts_with("BLINKY_API_READY:") && sender.send(line).is_err() {
                         break;
                     }
