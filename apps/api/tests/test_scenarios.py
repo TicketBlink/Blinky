@@ -118,6 +118,22 @@ def test_manual_simulation_starts_and_generates_customer_turns_without_external_
     assert completed.status_code == 200
     assert completed.json()["status"] == "completed"
 
+    from app.scenarios import router as scenario_router
+    report = {
+        "evaluation_version": 1,
+        "evaluator_model": "judge:14b",
+        "overall_outcome": "needs_review",
+        "summary": "The answer should be checked against the policy.",
+        "scores": {"factual_accuracy": 3, "policy_compliance": 3, "resolution": 3, "escalation": 4, "tone": 5},
+        "findings": [],
+        "evidence_note": "Verified quotes only.",
+        "security_note": "Not a security certification.",
+    }
+    monkeypatch.setattr(scenario_router, "evaluate_simulation", lambda *args: report)
+    evaluated = client.post(f"/api/v1/simulation-runs/{run['id']}/evaluate")
+    assert evaluated.status_code == 200
+    assert __import__("json").loads(evaluated.json()["result_json"])["overall_outcome"] == "needs_review"
+
 
 def test_manual_simulation_rejects_target_reply_before_start(client: TestClient):
     scenario = client.post("/api/v1/scenarios", json={

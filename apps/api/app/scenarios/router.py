@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.knowledge.models import KnowledgeChunk, KnowledgeDocument
-from app.local_ai.client import generate_customer_turn
+from app.local_ai.client import evaluate_simulation, generate_customer_turn
 from app.local_ai.models import LocalAIProfile
 from app.scenarios.models import SimulationRun, TestScenario
 from app.scenarios.schemas import RunCreate, RunRead, ScenarioCreate, ScenarioRead, ScenarioUpdate, TargetReply
@@ -191,6 +191,46 @@ def complete_manual_run(run_id: str, db: DbSession):
     if run.status != "in_progress" or run.execution_mode != "manual":
         raise HTTPException(status_code=409, detail="Only an active manual simulation can be completed.")
     run.status = "completed"
+    db.commit()
+    db.refresh(run)
+    return run
+
+
+@router.post("/simulation-runs/{run_id}/evaluate", response_model=RunRead)
+def evaluate_manual_run(run_id: str, db: DbSession):
+    """Evaluate a completed manual run with the separately selected local evaluator model."""
+    run = db.get(SimulationRun, run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Simulation run not found.")
+    if run.status != "completed" or run.execution_mode != "manual":
+        raise HTTPException(status_code=409, detail="Only a completed manual simulation can be evaluated.")
+    scenario = db.get(TestScenario, run.scenario_id)
+    profile = db.get(LocalAIProfile, 1)
+    if scenario is None:
+        raise HTTPException(status_code=409, detail="The scenario for this run is unavailable.")
+    if profile is None or not profile.evaluator_model:
+        raise HTTPException(status_code=409, detail="Choose and save an evaluator model in Settings first.")
+    try:
+        transcript = json.loads(run.transcript_json)
+    except (TypeError, json.JSONDecodeError):
+        raise HTTPException(status_code=500, detail="The stored simulation transcript is invalid.") from None
+    source = db.get(KnowledgeChunk, scenario.source_chunk_id) if scenario.source_chunk_id else None
+    try:
+        report = evaluate_simulation(
+            profile.evaluator_model,
+            {
+                "title": scenario.title,
+                "customer_goal": scenario.customer_goal,
+                "expected_behavior": scenario.expected_behavior,
+            },
+            transcript,
+            source.content if source else "",
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except RuntimeError:
+        raise HTTPException(status_code=503, detail="The local evaluator could not complete this evaluation.") from None
+    run.result_json = json.dumps(report, ensure_ascii=False)
     db.commit()
     db.refresh(run)
     return run
