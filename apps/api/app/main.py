@@ -42,7 +42,7 @@ async def health() -> dict[str, str]:
 
 
 @app.get("/ready", tags=["operations"])
-async def ready() -> dict[str, str]:
+def ready() -> dict[str, str]:
     try:
         with engine.connect() as connection:
             connection.execute(text("SELECT 1"))
