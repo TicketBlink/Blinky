@@ -12,7 +12,8 @@
     "typecheck:web": "npm run typecheck --workspace @blinky/web",
     "desktop:dev": "cd apps/desktop && tauri dev",
     "desktop:build": "cd apps/desktop && tauri build",
-    "desktop:sidecar": "python scripts/build-desktop-sidecar.py"
+    "desktop:sidecar": "python scripts/build-desktop-sidecar.py",
+    "desktop:doctor": "python scripts/desktop-preflight.py"
   },
   "engines": {
     "node": ">=22.0.0",
