@@ -20,10 +20,23 @@ Install these first if missing:
 - Node.js 22+ (npm 10+)
 - Python 3.11+
 
-Then open Terminal or PowerShell and run the following command on a fresh checkout:
+On macOS/Linux, open Terminal and run this command on a fresh checkout:
 
 ```bash
 git clone https://github.com/TicketBlink/Blinky.git && cd Blinky && npm install && node scripts/run-python.mjs -m pip install -e "apps/api[dev]" && npm run start:browser
+```
+
+On Windows, open PowerShell and run:
+
+```powershell
+git clone https://github.com/TicketBlink/Blinky.git
+if ($LASTEXITCODE -ne 0) { throw "Git clone failed" }
+Set-Location Blinky
+npm install
+if ($LASTEXITCODE -ne 0) { throw "npm install failed" }
+node scripts/run-python.mjs -m pip install -e "apps/api[dev]"
+if ($LASTEXITCODE -ne 0) { throw "API dependency installation failed" }
+npm run start:browser
 ```
 
 Open http://127.0.0.1:3000 and keep the terminal window open. Press Ctrl+C to stop the services.
