@@ -120,6 +120,8 @@ Blinky currently does not support importing arbitrary model files directly, or c
 ## Data, privacy and limitations
 
 - The browser launcher stores its SQLite database and uploaded documents in `local-data/` inside the repository.
+- On macOS and Linux, the launcher applies owner-only permissions to the local data and uploads directories, sets a restrictive process umask for files it creates, and restricts the SQLite database file to owner read/write.
+- On Windows, local data uses the current user's inherited Windows folder permissions; keep the repository in a folder that is not shared with other accounts.
 - Do not expose the local API or web server to the internet or a shared network.
 - Back up `local-data/` before deleting the checkout or changing machines.
 - Ollama and model weights are separate from Blinky and are not installed automatically.
