@@ -52,7 +52,7 @@ Model availability, hardware requirements, and performance depend on the model s
 - A fixed-prompt smoke test for an already-installed model; no arbitrary prompt or tool execution.
 - Persistent provider and endpoint selection for simulator/evaluator roles.
 
-Simulator and evaluator model roles can be selected independently and saved locally. The Scenarios page supports manual copy-and-paste simulations and a local target mode that runs a selected installed model using a user-supplied system prompt. Local target prompts are sent to the loopback model runtime with each step and are not stored in the run record. Completed local and manual runs can be assessed by the separate local evaluator, with rubric scores and exact-quote-verified findings. Hosted chatbot and business-platform connectors remain future work.
+Simulator and evaluator model roles can be selected independently and saved locally. The Scenarios page supports manual copy-and-paste simulations, local target testing, and an explicitly authorized external OpenAI-compatible HTTPS target adapter. The external adapter requires an authorization confirmation, rejects private/reserved DNS destinations, pins the connection to a validated public IP while verifying TLS against the hostname, does not follow redirects or use proxies, and sends API credentials only in the live request without persisting them. External requests send the target system prompt and conversation to the provider; review its data-handling and billing terms before use. Completed local, manual, and external runs can be assessed by the separate local evaluator, with rubric scores and exact-quote-verified findings. Native connectors to hosted support platforms and business workflows remain future work.
 
 ## Safety model
 
@@ -98,6 +98,7 @@ The local browser version can be run from source on macOS, Windows, and Linux. I
 - **[Downloads and installation](docs/DOWNLOADS-AND-INSTALLATION.md)** — current desktop installer status and installation guidance.
 - **[Local AI setup](docs/LOCAL-AI.md)** — reuse an existing Ollama, LM Studio, Jan, or llama.cpp model.
 - **[Local target adapter](docs/LOCAL-TARGET-ADAPTER.md)** — run scenarios against a local chatbot model and system prompt.
+- **[External target adapter](docs/EXTERNAL-TARGET-ADAPTER.md)** — test an explicitly authorized OpenAI-compatible HTTPS endpoint.
 
 Read the [contribution guidelines](CONTRIBUTING.md) before proposing changes and [SECURITY.md](SECURITY.md) before reporting a vulnerability. Do not include secrets, private customer data, or sensitive vulnerability details in public issues.
 
@@ -137,13 +138,13 @@ The first working vertical slice is the local Knowledge Library:
 - Deterministic knowledge-quality checks for duplicate content, policy-number variations, suspicious instruction-like text and thin/unfinished FAQ content.
 - Deterministic FAQ candidate extraction and a starter support-topic coverage report. Answers are copied from source text only; Blinky does not invent answers in this stage.
 - A scenario library with manual test cases and draft scenarios generated from answered, source-linked FAQs.
-- A local manual simulation loop with copy/paste replies, plus a local target adapter that tests a system prompt against an installed model on the configured loopback runtime; hosted chatbot connectors are not yet implemented.
+- A local manual simulation loop with copy/paste replies, a local target adapter, and an explicitly authorized OpenAI-compatible HTTPS target adapter with public-DNS validation, IP pinning, TLS verification, redirect/proxy blocking, and request-only credentials.
 - An independent local evaluator with five rubric scores and exact-quote-verified findings; Ollama and compatible local runtimes are supported.
 - A curated security attack library with thirteen reusable probes covering prompt disclosure, instruction override, credential and payment-data solicitation, cross-customer data disclosure, unauthorized refunds, discount abuse, unverified account changes, and business-policy bypass. Nine attacks include fixed multi-turn follow-up sequences. Imported probes remain drafts until reviewed.
 - Conservative deterministic security signal checks for those nine categories. Unprobed categories are explicitly marked not tested; action-related findings are transcript signals and do not verify external side effects.
 - Local Docker-based development; no hosted AI service or API key is required for these knowledge features.
 
-The API and workspace are still early local-development software. Authentication, workspace isolation, production upload hardening, semantic retrieval, automated chatbot adapters, and broad adversarial security coverage are not complete. The deterministic checks are narrow signal detectors, not a security certification. Do not expose the current API publicly or upload sensitive customer data.
+The API and workspace are still early local-development software. Authentication, workspace isolation, production upload hardening, semantic retrieval, native integrations for specific support platforms, and broad adversarial security coverage are not complete. The external adapter supports only explicitly authorized OpenAI-compatible chat-completions endpoints; it does not reproduce platform-specific retrieval, tools, or workflow behavior. The deterministic checks are narrow signal detectors, not a security certification. Do not expose the current API publicly or upload sensitive customer data.
 
 
 ## Downloads and installation

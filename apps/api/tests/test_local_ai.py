@@ -740,3 +740,85 @@ def test_local_target_reply_rejects_oversized_system_prompt() -> None:
         pass
     else:
         raise AssertionError("Oversized target system prompts must be rejected")
+
+
+def test_external_target_url_rejects_private_or_non_https_destinations(monkeypatch) -> None:
+    import app.local_ai.client as client
+
+    monkeypatch.setattr(client.socket, "getaddrinfo", lambda *args, **kwargs: [
+        (client.socket.AF_INET, client.socket.SOCK_STREAM, 6, "", ("127.0.0.1", 443))
+    ])
+    try:
+        client.validate_external_target_base_url("https://example.com/v1/chat/completions")
+    except ValueError as exc:
+        assert "private" in str(exc)
+    else:
+        raise AssertionError("Private resolved addresses must be rejected")
+
+    for url in [
+        "http://example.com/v1/chat/completions",
+        "https://127.0.0.1/v1/chat/completions",
+        "https://user:pass@example.com/v1/chat/completions",
+        "https://example.com:8443/v1/chat/completions",
+        "https://example.com/v1/chat/completions?next=1",
+    ]:
+        try:
+            client.validate_external_target_base_url(url)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"Unsafe endpoint must be rejected: {url}")
+
+
+def test_external_target_reply_uses_pinned_public_ip_and_transient_bearer(monkeypatch) -> None:
+    import app.local_ai.client as client
+
+    monkeypatch.setattr(client.socket, "getaddrinfo", lambda *args, **kwargs: [
+        (client.socket.AF_INET, client.socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))
+    ])
+    captured = {}
+    class FakeResponse:
+        status = 200
+        def read(self, limit):
+            return json.dumps({"choices": [{"message": {"content": "I can help."}}]}).encode()
+    class FakeConnection:
+        def __init__(self, hostname, port, address, timeout):
+            captured.update({"hostname": hostname, "port": port, "address": address, "timeout": timeout})
+        def request(self, method, path, body, headers):
+            captured.update({"method": method, "path": path, "body": json.loads(body), "headers": headers})
+        def getresponse(self):
+            return FakeResponse()
+        def close(self):
+            captured["closed"] = True
+    monkeypatch.setattr(client, "_PinnedHTTPSConnection", FakeConnection)
+
+    reply = client.generate_external_target_reply(
+        "https://api.example.com/v1/chat/completions",
+        "transient-secret",
+        "support-model",
+        "You are support.",
+        [{"role": "customer", "content": "Hello"}],
+    )
+    assert reply == "I can help."
+    assert captured["address"] == "93.184.216.34"
+    assert captured["method"] == "POST"
+    assert captured["path"] == "/v1/chat/completions"
+    assert captured["headers"]["Authorization"] == "Bearer transient-secret"
+    assert captured["body"]["stream"] is False
+    assert captured["body"]["messages"][0]["role"] == "system"
+    assert captured["closed"] is True
+
+
+def test_external_target_reply_rejects_mixed_public_and_private_dns_answers(monkeypatch) -> None:
+    import app.local_ai.client as client
+
+    monkeypatch.setattr(client.socket, "getaddrinfo", lambda *args, **kwargs: [
+        (client.socket.AF_INET, client.socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443)),
+        (client.socket.AF_INET, client.socket.SOCK_STREAM, 6, "", ("10.0.0.5", 443)),
+    ])
+    try:
+        client.validate_external_target_base_url("https://api.example.com/v1/chat/completions")
+    except ValueError as exc:
+        assert "private" in str(exc)
+    else:
+        raise AssertionError("A mixed public/private DNS answer must be rejected")

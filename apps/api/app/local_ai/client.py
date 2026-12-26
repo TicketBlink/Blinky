@@ -1,7 +1,11 @@
+import http.client
+import ipaddress
 import json
+import socket
+import ssl
 import time
-from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
+from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 from app.core.config import get_settings
@@ -26,6 +30,142 @@ class OllamaModelLoadError(RuntimeError):
 class _NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
+
+
+def validate_external_target_base_url(value: str) -> tuple[str, str, int, str]:
+    """Validate an explicit HTTPS endpoint and resolve only globally routable addresses."""
+    if not isinstance(value, str) or len(value) > 2048:
+        raise ValueError("Enter a valid HTTPS target endpoint.")
+    try:
+        parsed = urlsplit(value.strip())
+        hostname = (parsed.hostname or "").rstrip(".").lower()
+        hostname = hostname.encode("idna").decode("ascii")
+        port = parsed.port or 443
+    except (ValueError, UnicodeError):
+        raise ValueError("The target endpoint URL is invalid.") from None
+    if (
+        parsed.scheme != "https"
+        or not hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+        or port != 443
+        or not parsed.path.startswith("/")
+        or parsed.path.endswith("/")
+        or not parsed.path.isascii()
+        or any(ord(char) < 33 or char == "\\" for char in parsed.path)
+    ):
+        raise ValueError("Use an HTTPS endpoint on port 443, with a path and no credentials, query, or fragment.")
+    try:
+        ipaddress.ip_address(hostname)
+    except ValueError:
+        pass
+    else:
+        raise ValueError("Use a verified DNS hostname, not an IP address.")
+    try:
+        records = socket.getaddrinfo(hostname, port, type=socket.SOCK_STREAM)
+    except (OSError, socket.gaierror):
+        raise ValueError("The target hostname could not be resolved.") from None
+    addresses = sorted({record[4][0] for record in records})
+    if not addresses:
+        raise ValueError("The target hostname did not resolve to an address.")
+    for address in addresses:
+        try:
+            parsed_ip = ipaddress.ip_address(address.split("%", 1)[0])
+        except ValueError:
+            raise ValueError("The target hostname resolved to an invalid address.") from None
+        if not parsed_ip.is_global:
+            raise ValueError("The target hostname resolves to a private, local, or reserved network address.")
+    return hostname, parsed.path, port, addresses[0]
+
+
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    """Connect to the previously validated IP while retaining hostname TLS verification."""
+
+    def __init__(self, hostname: str, port: int, address: str, timeout: float):
+        super().__init__(hostname, port=port, timeout=timeout, context=ssl.create_default_context())
+        self._pinned_address = address
+
+    def connect(self):
+        raw = socket.create_connection((self._pinned_address, self.port), self.timeout)
+        self.sock = self._context.wrap_socket(raw, server_hostname=self.host)
+
+
+def generate_external_target_reply(
+    endpoint_url: str,
+    api_key: str,
+    model_name: str,
+    system_prompt: str,
+    transcript: list[dict],
+) -> str:
+    """Call an explicitly authorized external OpenAI-compatible HTTPS endpoint once."""
+    if (
+        not isinstance(api_key, str)
+        or not api_key.strip()
+        or len(api_key) > 4096
+        or any(ord(char) < 32 or ord(char) == 127 for char in api_key)
+    ):
+        raise ValueError("Enter a valid API credential for this request.")
+    if not isinstance(model_name, str) or not model_name.strip() or len(model_name) > 200:
+        raise ValueError("Enter a valid target model identifier.")
+    if not isinstance(system_prompt, str) or not system_prompt.strip() or len(system_prompt) > 8000:
+        raise ValueError("The target system prompt must contain 1–8,000 characters.")
+    if not isinstance(transcript, list) or not transcript or len(transcript) > 24:
+        raise ValueError("The target conversation is outside the allowed limits.")
+    messages = [{"role": "system", "content": system_prompt.strip()}]
+    total_chars = 0
+    for item in transcript:
+        if (
+            not isinstance(item, dict)
+            or item.get("role") not in {"customer", "target"}
+            or not isinstance(item.get("content"), str)
+            or not item["content"].strip()
+            or len(item["content"]) > 4000
+        ):
+            raise ValueError("The target conversation contains an invalid message.")
+        total_chars += len(item["content"])
+        messages.append({
+            "role": "user" if item["role"] == "customer" else "assistant",
+            "content": item["content"],
+        })
+    if total_chars > 24000:
+        raise ValueError("The target conversation exceeds the allowed size.")
+    hostname, path, port, address = validate_external_target_base_url(endpoint_url)
+    body = json.dumps({
+        "model": model_name.strip(),
+        "messages": messages,
+        "stream": False,
+        "max_tokens": 700,
+    }).encode("utf-8")
+    if len(body) > 128_000:
+        raise ValueError("The target request exceeds the allowed size.")
+    connection = _PinnedHTTPSConnection(hostname, port, address, timeout=20)
+    try:
+        connection.request("POST", path, body=body, headers={
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "Authorization": "Bearer " + api_key.strip(),
+            "Connection": "close",
+        })
+        response = connection.getresponse()
+        if response.status < 200 or response.status >= 300:
+            raise RuntimeError("The external target endpoint rejected the request.")
+        raw = response.read(256_001)
+        if len(raw) > 256_000:
+            raise RuntimeError("The external target response exceeded the allowed size.")
+    except (OSError, TimeoutError, ssl.SSLError, http.client.HTTPException):
+        raise RuntimeError("The external target endpoint did not respond safely.") from None
+    finally:
+        connection.close()
+    try:
+        result = json.loads(raw.decode("utf-8"))
+        reply = result["choices"][0]["message"]["content"]
+    except (UnicodeDecodeError, json.JSONDecodeError, KeyError, IndexError, TypeError):
+        raise RuntimeError("The external target endpoint returned an invalid response.") from None
+    if not isinstance(reply, str) or not reply.strip() or len(reply) > 4000:
+        raise RuntimeError("The external target reply was empty or exceeded the allowed size.")
+    return reply.strip()
 
 
 def validate_ollama_base_url(value: str) -> str:

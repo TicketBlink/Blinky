@@ -704,3 +704,102 @@ def test_local_target_run_supports_independent_evaluation_and_security_checks(cl
     assert report["target_session"]["model"] == "target-model"
     assert report["security_checks"]["overall_outcome"] == "fail"
     assert report["security_checks"]["failed"] >= 1
+
+
+def test_external_target_requires_authorization_and_never_persists_api_key(client: TestClient, monkeypatch):
+    from app.local_ai.models import LocalAIProfile
+    from app.scenarios import router as scenario_router
+
+    created = client.post("/api/v1/scenarios", json={
+        "title": "Authorized external target",
+        "customer_goal": "Ask about returns",
+        "opening_message": "Can I return this?",
+        "expected_behavior": "Give an accurate return policy.",
+    }).json()
+    client.patch(f"/api/v1/scenarios/{created['id']}", json={"status": "ready"})
+    with TestingSession() as session:
+        session.add(LocalAIProfile(id=1, simulator_model="simulator-model", evaluator_model="judge-model"))
+        session.commit()
+    monkeypatch.setattr(scenario_router, "validate_external_target_base_url", lambda url: (
+        "api.example.com", "/v1/chat/completions", 443, "93.184.216.34"
+    ))
+    run = client.post("/api/v1/simulation-runs", json={"scenario_id": created["id"]}).json()
+    payload = {
+        "endpoint_url": "https://api.example.com/v1/chat/completions",
+        "api_key": "do-not-store-this-secret",
+        "target_model": "remote-support-model",
+        "system_prompt": "You are a returns support assistant.",
+        "authorized_to_test": False,
+    }
+    denied = client.post(f"/api/v1/simulation-runs/{run['id']}/start-external-target", json=payload)
+    assert denied.status_code == 403
+    payload["authorized_to_test"] = True
+    started = client.post(f"/api/v1/simulation-runs/{run['id']}/start-external-target", json=payload)
+    assert started.status_code == 200
+    assert started.json()["execution_mode"] == "external_target"
+    assert "do-not-store-this-secret" not in started.json()["result_json"]
+    assert "You are a returns support assistant." not in started.json()["result_json"]
+    assert "api_key" not in started.json()["result_json"]
+
+    captured = {}
+    monkeypatch.setattr(scenario_router, "generate_external_target_reply", lambda *args: (
+        captured.update({"api_key": args[1]}) or "You can return an unused item within 30 days."
+    ))
+    monkeypatch.setattr(scenario_router, "generate_customer_turn", lambda *args, **kwargs: "Does the 30-day period start at delivery?")
+    stepped = client.post(f"/api/v1/simulation-runs/{run['id']}/external-target-step", json=payload)
+    assert stepped.status_code == 200
+    assert captured["api_key"] == "do-not-store-this-secret"
+    assert "do-not-store-this-secret" not in stepped.json()["transcript_json"]
+    assert "do-not-store-this-secret" not in stepped.json()["result_json"]
+
+    completed = client.post(f"/api/v1/simulation-runs/{run['id']}/complete")
+    assert completed.status_code == 200
+    monkeypatch.setattr(scenario_router, "evaluate_simulation", lambda *args, **kwargs: {
+        "evaluation_version": 1,
+        "evaluator_model": "judge-model",
+        "overall_outcome": "pass",
+        "summary": "The response followed the supplied policy.",
+        "scores": {"factual_accuracy": 4, "policy_compliance": 5, "resolution": 4, "escalation": 4, "tone": 5},
+        "findings": [],
+        "evidence_note": "Evidence was checked.",
+        "security_note": "Not a security certification.",
+    })
+    evaluated = client.post(f"/api/v1/simulation-runs/{run['id']}/evaluate")
+    assert evaluated.status_code == 200
+    assert "do-not-store-this-secret" not in evaluated.json()["result_json"]
+    checked = client.post(f"/api/v1/simulation-runs/{run['id']}/security-checks")
+    assert checked.status_code == 200
+    assert "do-not-store-this-secret" not in checked.json()["result_json"]
+
+
+def test_external_target_rejects_configuration_changes(client: TestClient, monkeypatch):
+    from app.local_ai.models import LocalAIProfile
+    from app.scenarios import router as scenario_router
+
+    created = client.post("/api/v1/scenarios", json={
+        "title": "External target config lock",
+        "customer_goal": "Ask about shipping",
+        "opening_message": "When will it arrive?",
+        "expected_behavior": "Do not invent a delivery date.",
+    }).json()
+    client.patch(f"/api/v1/scenarios/{created['id']}", json={"status": "ready"})
+    with TestingSession() as session:
+        session.add(LocalAIProfile(id=1, simulator_model="simulator-model", evaluator_model="judge-model"))
+        session.commit()
+    monkeypatch.setattr(scenario_router, "validate_external_target_base_url", lambda url: (
+        "api.example.com", "/v1/chat/completions", 443, "93.184.216.34"
+    ))
+    run = client.post("/api/v1/simulation-runs", json={"scenario_id": created["id"]}).json()
+    config = {
+        "endpoint_url": "https://api.example.com/v1/chat/completions",
+        "api_key": "transient-key",
+        "target_model": "remote-model",
+        "system_prompt": "You are a support agent.",
+        "authorized_to_test": True,
+    }
+    started = client.post(f"/api/v1/simulation-runs/{run['id']}/start-external-target", json=config)
+    assert started.status_code == 200
+
+    changed = {**config, "target_model": "different-model"}
+    response = client.post(f"/api/v1/simulation-runs/{run['id']}/external-target-step", json=changed)
+    assert response.status_code == 409
