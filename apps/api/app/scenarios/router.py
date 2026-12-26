@@ -657,7 +657,7 @@ def start_external_target_run(run_id: str, payload: ExternalTargetConfig, db: Db
         raise HTTPException(status_code=409, detail="This simulation run has already been started.")
     if payload.authorized_to_test is not True:
         raise HTTPException(status_code=403, detail="Explicit authorization to test this endpoint is required.")
-    if not payload.system_prompt.strip() or not payload.api_key.get_secret_value().strip():
+    if not payload.system_prompt.strip() or not payload.api_key.get_secret_value().strip() or not payload.target_model.strip():
         raise HTTPException(status_code=422, detail="Enter a system prompt and API credential.")
     try:
         hostname, endpoint_path, port, _ = validate_external_target_base_url(payload.endpoint_url)
