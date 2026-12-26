@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 
 class ScenarioCreate(BaseModel):
@@ -90,7 +90,7 @@ class LocalTargetConfig(BaseModel):
 
 class ExternalTargetConfig(BaseModel):
     endpoint_url: str = Field(min_length=10, max_length=2048)
-    api_key: str = Field(min_length=1, max_length=4096)
+    api_key: SecretStr = Field(min_length=1, max_length=4096)
     target_model: str = Field(min_length=1, max_length=200)
     system_prompt: str = Field(min_length=1, max_length=8000)
     authorized_to_test: bool
