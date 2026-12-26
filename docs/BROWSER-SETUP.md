@@ -6,11 +6,17 @@ Blinky can run locally in a web browser. It is not a hosted website. The API and
 
 ## Pick one setup method
 
-### Option A — Ask an AI coding assistant
+### Option A — Copy the complete AI setup prompt (before installing Blinky)
 
-Open the **Get started** page directly at **http://127.0.0.1:3000/get-started** after Blinky is running. On that page, select **Copy complete AI setup prompt**. The page includes the official repository URL, prerequisites, exact macOS/Linux and Windows commands, local-only security requirements, no-cost restrictions, and verification instructions.\n\nIf Blinky is not running yet, first open the public [Browser setup guide](https://github.com/TicketBlink/Blinky/blob/main/docs/BROWSER-SETUP.md) and follow Option B or Option C. The Get started page is part of the local app; it is not a separately hosted public webpage. You can inspect its source [here](https://github.com/TicketBlink/Blinky/blob/main/apps/web/src/app/get-started/page.tsx).
+**[Open the complete AI setup prompt](https://github.com/TicketBlink/Blinky/blob/main/docs/AI-SETUP-PROMPT.md)**
 
-Use a coding assistant that can run terminal commands on your computer. Review any proposed command before approving it. The prompt explicitly forbids public deployment, paid services, CI workflows, unapproved installs, and deleting existing data.
+**[Copy the raw prompt text](https://raw.githubusercontent.com/TicketBlink/Blinky/main/docs/AI-SETUP-PROMPT.md)**
+
+These links work before Blinky is installed or running. Open the prompt, copy its full contents, and paste them into an AI coding assistant that can run terminal commands on your computer. It instructs the assistant to check prerequisites, safely clone or reuse the official repository, install the required project dependencies, start Blinky locally, verify the API and browser, and report the exact results.
+
+The prompt explicitly prohibits public deployment, paid services, cloud AI, GitHub Actions/CI, unapproved installations, and destructive changes to existing data. Review commands and approve installations when requested.
+
+After Blinky is running, the same setup choices are also available inside the app at **http://127.0.0.1:3000/get-started**.
 
 ### Option B — One command after prerequisites
 
