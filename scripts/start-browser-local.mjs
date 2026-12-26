@@ -90,10 +90,16 @@ function probePython(command, prefix = []) {
   return false;
 }
 
+let venvStat = null;
+try {
+  venvStat = lstatSync(venvDirectory);
+} catch (error) {
+  if (error?.code !== "ENOENT") throw error;
+}
+
 let python = null;
-if (existsSync(venvDirectory)) {
-  const stat = lstatSync(venvDirectory);
-  if (stat.isSymbolicLink() || !stat.isDirectory()) {
+if (venvStat) {
+  if (venvStat.isSymbolicLink() || !venvStat.isDirectory()) {
     console.error("Refusing to use .venv because it is not a real directory.");
     process.exit(1);
   }
