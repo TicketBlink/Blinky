@@ -73,7 +73,7 @@ if (migration.error || migration.status !== 0) {
 if (process.platform !== "win32") {
   try {
     chmodSync(databasePath, 0o600);
-  } catch (error) {
+  } catch {
     console.error("Could not secure the local SQLite database file permissions.");
     process.exit(1);
   }
