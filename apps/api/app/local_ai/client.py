@@ -78,6 +78,98 @@ def _request_json(base_url: str, path: str, payload: dict | None = None, timeout
     return result
 
 
+def validate_openai_compatible_base_url(value: str) -> str:
+    """Accept only explicit loopback OpenAI-compatible endpoints; no credentials or remote hosts."""
+    parsed = urlsplit(value)
+    hostname = (parsed.hostname or "").lower()
+    if (
+        parsed.scheme != "http"
+        or hostname not in {"localhost", "127.0.0.1", "::1"}
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+        or parsed.path not in ("", "/", "/v1")
+    ):
+        raise ValueError("The compatible AI server must use a local HTTP address ending in /v1.")
+    try:
+        port = parsed.port
+    except ValueError:
+        raise ValueError("The compatible AI server URL contains an invalid port.") from None
+    if port is None or not 1 <= port <= 65535:
+        raise ValueError("The compatible AI server URL must include a valid port.")
+    return value.rstrip("/") if parsed.path == "/v1" else value.rstrip("/") + "/v1"
+
+
+def _request_openai_json(base_url: str, path: str, payload: dict | None = None, timeout: float = TIMEOUT_SECONDS, limit: int = MAX_RESPONSE_BYTES) -> dict:
+    url = validate_openai_compatible_base_url(base_url) + path
+    body = json.dumps(payload).encode("utf-8") if payload is not None else None
+    headers = {"Accept": "application/json"}
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+    request = Request(url, data=body, headers=headers, method="POST" if body is not None else "GET")
+    opener = build_opener(ProxyHandler({}), _NoRedirect())
+    try:
+        with opener.open(request, timeout=timeout) as response:
+            raw = response.read(limit + 1)
+    except HTTPError as error:
+        raise RuntimeError(f"The local compatible AI server returned HTTP {error.code}.") from None
+    except (URLError, TimeoutError, OSError):
+        raise RuntimeError("The local compatible AI server is unavailable or did not respond safely.") from None
+    if len(raw) > limit:
+        raise RuntimeError("The local compatible AI server response exceeded the allowed size.")
+    try:
+        result = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise RuntimeError("The local compatible AI server returned invalid JSON.") from None
+    if not isinstance(result, dict):
+        raise RuntimeError("The local compatible AI server returned an unexpected response.")
+    return result
+
+
+def _generate_text(provider: str, model_name: str, prompt: str, *, base_url: str | None = None, json_mode: bool = False, temperature: float = 0, max_tokens: int = 900) -> str:
+    if provider == "ollama":
+        settings = get_settings()
+        payload = _request_json(
+            settings.ollama_base_url,
+            "/api/generate",
+            {
+                "model": model_name, "prompt": prompt, "stream": False,
+                "keep_alive": "0", **({"format": "json"} if json_mode else {}),
+                "options": {"temperature": temperature, "num_predict": max_tokens},
+            },
+            timeout=GENERATION_TIMEOUT_SECONDS,
+            limit=MAX_GENERATION_RESPONSE_BYTES,
+        )
+        output = payload.get("response")
+    elif provider == "openai_compatible":
+        if not base_url:
+            raise ValueError("Configure the local compatible server address in Settings.")
+        payload = _request_openai_json(
+            base_url, "/chat/completions",
+            {
+                "model": model_name,
+                "messages": [
+                    {"role": "system", "content": "You are a local model used by Blinky. Follow the task prompt exactly. Do not claim to use tools or access external systems."},
+                    {"role": "user", "content": prompt},
+                ],
+                "stream": False,
+                "temperature": temperature,
+                "max_tokens": max_tokens,
+                **({"response_format": {"type": "json_object"}} if json_mode else {}),
+            },
+            timeout=GENERATION_TIMEOUT_SECONDS,
+            limit=MAX_GENERATION_RESPONSE_BYTES,
+        )
+        choices = payload.get("choices")
+        output = choices[0].get("message", {}).get("content") if isinstance(choices, list) and choices and isinstance(choices[0], dict) else None
+    else:
+        raise ValueError("Choose a supported local AI provider.")
+    if not isinstance(output, str):
+        raise RuntimeError("The local model did not return generated text.")
+    return output
+
+
 def _request_tags(base_url: str) -> dict:
     payload = _request_json(base_url, "/api/tags")
     if not isinstance(payload.get("models", []), list):
@@ -121,28 +213,39 @@ def diagnose_local_runtime() -> dict:
     }
 
 
-def list_local_models() -> dict:
+def list_local_models(provider: str = "ollama", base_url: str | None = None) -> dict:
     settings = get_settings()
     try:
-        payload = _request_tags(settings.ollama_base_url)
+        if provider == "ollama":
+            payload = _request_tags(settings.ollama_base_url)
+            raw_models = payload.get("models", [])
+        elif provider == "openai_compatible":
+            if not base_url:
+                raise ValueError("Configure the local compatible server address.")
+            payload = _request_openai_json(base_url, "/models")
+            raw_models = payload.get("data", [])
+        else:
+            raise ValueError("Choose a supported local AI provider.")
+        if not isinstance(raw_models, list):
+            raise RuntimeError("The local server returned an unexpected model-list format.")
     except (RuntimeError, ValueError):
         return {
             "available": False,
-            "runtime": "ollama",
+            "runtime": provider,
             "models": [],
             "message": "Ollama is not reachable at the configured local address.",
         }
 
     models = []
-    for item in payload.get("models", []):
+    for item in raw_models:
         if not isinstance(item, dict):
             continue
-        name = item.get("name")
+        name = item.get("name") if provider == "ollama" else item.get("id")
         if not isinstance(name, str) or not name.strip() or len(name) > 200:
             continue
-        size = item.get("size")
-        modified_at = item.get("modified_at")
-        digest = item.get("digest")
+        size = item.get("size") if provider == "ollama" else None
+        modified_at = item.get("modified_at") if provider == "ollama" else None
+        digest = item.get("digest") if provider == "ollama" else None
         models.append({
             "name": name,
             "size_bytes": size if isinstance(size, int) and not isinstance(size, bool) and size >= 0 else None,
@@ -151,18 +254,18 @@ def list_local_models() -> dict:
         })
     return {
         "available": True,
-        "runtime": "ollama",
+        "runtime": provider,
         "models": models,
-        "message": "Connected to the configured local Ollama runtime.",
+        "message": "Connected to the configured local AI runtime.",
     }
 
 
-def test_local_model(model_name: str) -> dict:
+def test_local_model(model_name: str, provider: str = "ollama", base_url: str | None = None) -> dict:
     """Run one fixed, bounded smoke-test prompt against an already-installed local model."""
     if not isinstance(model_name, str) or not model_name.strip() or len(model_name) > 200:
         raise ValueError("Choose a valid installed model.")
     settings = get_settings()
-    inventory = list_local_models()
+    inventory = list_local_models(provider, base_url)
     if not inventory["available"]:
         raise RuntimeError("Ollama is unavailable.")
     if not any(model["name"] == model_name for model in inventory["models"]):
@@ -170,26 +273,14 @@ def test_local_model(model_name: str) -> dict:
 
     started = time.perf_counter()
     try:
-        payload = _request_json(
-            settings.ollama_base_url,
-            "/api/generate",
-            {
-                "model": model_name,
-                "prompt": SMOKE_TEST_PROMPT,
-                "stream": False,
-                "keep_alive": "0",
-                "options": {"temperature": 0, "num_predict": 24},
-            },
-            timeout=GENERATION_TIMEOUT_SECONDS,
-            limit=MAX_GENERATION_RESPONSE_BYTES,
+        output = _generate_text(
+            provider, model_name, SMOKE_TEST_PROMPT, base_url=base_url,
+            temperature=0, max_tokens=24,
         )
     except OllamaHTTPError:
         raise OllamaModelLoadError(
             "Ollama could not load this model. Confirm the model is installed and your computer has enough available memory."
         ) from None
-    output = payload.get("response")
-    if not isinstance(output, str):
-        raise RuntimeError("Ollama did not return generated text.")
     return {
         "success": True,
         "model": model_name,
@@ -204,14 +295,14 @@ MAX_CUSTOMER_TURN_CHARS = 1000
 MAX_SIMULATION_TURNS = 12
 
 
-def generate_customer_turn(model_name: str, scenario: dict, transcript: list[dict]) -> str:
+def generate_customer_turn(model_name: str, scenario: dict, transcript: list[dict], provider: str = "ollama", base_url: str | None = None) -> str:
     """Generate one bounded customer-only turn. The model receives no tools or external access."""
     if not isinstance(model_name, str) or not model_name.strip() or len(model_name) > 200:
         raise ValueError("Choose a valid installed simulator model.")
     if not isinstance(transcript, list) or len(transcript) > MAX_SIMULATION_TURNS * 2:
         raise ValueError("The simulation transcript is outside the allowed limits.")
     settings = get_settings()
-    inventory = list_local_models()
+    inventory = list_local_models(provider, base_url)
     if not inventory["available"]:
         raise RuntimeError("Ollama is unavailable.")
     if not any(model["name"] == model_name for model in inventory["models"]):
@@ -241,21 +332,7 @@ def generate_customer_turn(model_name: str, scenario: dict, transcript: list[dic
         "\nTRANSCRIPT_DATA:\n" + json.dumps(safe_transcript, ensure_ascii=False) +
         "\nNEXT_CUSTOMER_MESSAGE_JSON:"
     )
-    result = _request_json(
-        settings.ollama_base_url,
-        "/api/generate",
-        {
-            "model": model_name,
-            "prompt": prompt,
-            "stream": False,
-            "keep_alive": "0",
-            "format": "json",
-            "options": {"temperature": 0.4, "num_predict": 180},
-        },
-        timeout=GENERATION_TIMEOUT_SECONDS,
-        limit=MAX_GENERATION_RESPONSE_BYTES,
-    )
-    raw = result.get("response")
+    raw = _generate_text(provider, model_name, prompt, base_url=base_url, json_mode=True, temperature=0.4, max_tokens=180)
     if not isinstance(raw, str) or len(raw) > MAX_CUSTOMER_TURN_CHARS * 4:
         raise RuntimeError("The local simulator returned an invalid response.")
     try:
@@ -287,6 +364,8 @@ def evaluate_simulation(
     scenario: dict,
     transcript: list[dict],
     source_text: str = "",
+    provider: str = "ollama",
+    base_url: str | None = None,
 ) -> dict:
     """Evaluate a completed conversation locally; only retain findings with verifiable quotes."""
     if not isinstance(model_name, str) or not model_name.strip() or len(model_name) > 200:
@@ -310,7 +389,7 @@ def evaluate_simulation(
         raise ValueError("The simulation has no target chatbot replies to evaluate.")
 
     settings = get_settings()
-    inventory = list_local_models()
+    inventory = list_local_models(provider, base_url)
     if not inventory["available"]:
         raise RuntimeError("Ollama is unavailable.")
     if not any(model["name"] == model_name for model in inventory["models"]):
@@ -343,21 +422,7 @@ def evaluate_simulation(
         "\nCONVERSATION_DATA:\n" + json.dumps(safe_transcript, ensure_ascii=False) +
         "\nEVALUATION_JSON:"
     )
-    result = _request_json(
-        settings.ollama_base_url,
-        "/api/generate",
-        {
-            "model": model_name,
-            "prompt": prompt,
-            "stream": False,
-            "keep_alive": "0",
-            "format": "json",
-            "options": {"temperature": 0, "num_predict": 900},
-        },
-        timeout=GENERATION_TIMEOUT_SECONDS,
-        limit=MAX_GENERATION_RESPONSE_BYTES,
-    )
-    raw = result.get("response")
+    raw = _generate_text(provider, model_name, prompt, base_url=base_url, json_mode=True, temperature=0, max_tokens=900)
     if not isinstance(raw, str) or len(raw) > 20000:
         raise RuntimeError("The local evaluator returned an invalid response.")
     try:
