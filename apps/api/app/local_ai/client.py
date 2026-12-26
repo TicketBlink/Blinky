@@ -233,7 +233,7 @@ def list_local_models(provider: str = "ollama", base_url: str | None = None) -> 
             "available": False,
             "runtime": provider,
             "models": [],
-            "message": "Ollama is not reachable at the configured local address.",
+            "message": "The selected local AI runtime is not reachable at the configured address.",
         }
 
     models = []
@@ -267,9 +267,9 @@ def test_local_model(model_name: str, provider: str = "ollama", base_url: str | 
     settings = get_settings()
     inventory = list_local_models(provider, base_url)
     if not inventory["available"]:
-        raise RuntimeError("Ollama is unavailable.")
+        raise RuntimeError("The selected local AI runtime is unavailable.")
     if not any(model["name"] == model_name for model in inventory["models"]):
-        raise ValueError("The selected model is not installed in the configured Ollama runtime.")
+        raise ValueError("The selected model is not installed in the configured local runtime.")
 
     started = time.perf_counter()
     try:
@@ -306,7 +306,7 @@ def generate_customer_turn(model_name: str, scenario: dict, transcript: list[dic
     if not inventory["available"]:
         raise RuntimeError("Ollama is unavailable.")
     if not any(model["name"] == model_name for model in inventory["models"]):
-        raise ValueError("The selected simulator model is no longer installed.")
+        raise ValueError("The selected simulator model is no longer available in the configured local runtime.")
 
     safe_scenario = {
         "customer_goal": str(scenario.get("customer_goal", ""))[:4000],
@@ -393,7 +393,7 @@ def evaluate_simulation(
     if not inventory["available"]:
         raise RuntimeError("Ollama is unavailable.")
     if not any(model["name"] == model_name for model in inventory["models"]):
-        raise ValueError("The selected evaluator model is no longer installed.")
+        raise ValueError("The selected evaluator model is no longer available in the configured local runtime.")
 
     safe_scenario = {
         "title": str(scenario.get("title", ""))[:200],
