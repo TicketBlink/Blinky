@@ -195,3 +195,38 @@ def test_pdf_extraction_stops_when_text_limit_is_exceeded(tmp_path: Path, monkey
 
     with pytest.raises(extraction.ExtractionError, match="1,000,000 character limit"):
         extraction.extract_text(pdf_path, ".pdf")
+
+
+
+def test_docx_extraction_stops_when_text_limit_is_exceeded(tmp_path: Path, monkeypatch) -> None:
+    from app.knowledge import extraction
+
+    class Paragraph:
+        def __init__(self, value: str):
+            self.text = value
+
+    class Paragraphs:
+        def __iter__(self):
+            yield Paragraph("A" * extraction.MAX_CHARS)
+            raise AssertionError("DOCX extraction continued after exceeding its text limit.")
+
+    class FakeDocument:
+        paragraphs = Paragraphs()
+        tables = []
+
+    monkeypatch.setattr(extraction, "Document", lambda _path: FakeDocument())
+    docx_path = tmp_path / "oversized-text.docx"
+    docx_path.write_bytes(b"test")
+
+    with pytest.raises(extraction.ExtractionError, match="1,000,000 character limit"):
+        extraction.extract_text(docx_path, ".docx")
+
+
+def test_csv_extraction_stops_when_text_limit_is_exceeded(tmp_path: Path) -> None:
+    from app.knowledge import extraction
+
+    csv_path = tmp_path / "oversized.csv"
+    csv_path.write_text(("A" * 100_000 + "\n") * 11, encoding="utf-8")
+
+    with pytest.raises(extraction.ExtractionError, match="1,000,000 character limit"):
+        extraction.extract_text(csv_path, ".csv")

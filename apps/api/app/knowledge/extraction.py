@@ -14,8 +14,18 @@ class ExtractionError(ValueError):
     pass
 
 
+def _append_bounded(parts: list[str], part: str, current_characters: int) -> int:
+    if not part:
+        return current_characters
+    projected = current_characters + len(part) + (1 if parts else 0)
+    if projected > MAX_CHARS:
+        raise ExtractionError("Extracted text exceeds the 1,000,000 character limit.")
+    parts.append(part)
+    return projected
+
+
 def _finish(parts: list[str]) -> str:
-    text = "\n".join(part for part in parts if part).replace("\r\n", "\n").replace("\r", "\n")
+    text = "\n".join(parts).replace("\r\n", "\n").replace("\r", "\n")
     text = text.replace("\x00", "").strip()
     if not text:
         raise ExtractionError("No readable text was found in this document.")
@@ -30,20 +40,29 @@ def extract_text(path: Path, extension: str) -> str:
         if extension in {".txt", ".md"}:
             return _finish([path.read_text(encoding="utf-8")])
         if extension == ".csv":
-            rows = []
+            rows: list[str] = []
+            characters = 0
             with path.open("r", encoding="utf-8", newline="") as source:
                 for index, row in enumerate(csv.reader(source), 1):
                     if index > MAX_CSV_ROWS:
                         raise ExtractionError("CSV exceeds the 20,000 row limit.")
                     if len(row) > MAX_CSV_COLUMNS:
                         raise ExtractionError("CSV exceeds the 200 column limit.")
-                    rows.append("\t".join(cell.strip() for cell in row))
+                    characters = _append_bounded(
+                        rows, "\t".join(cell.strip() for cell in row), characters
+                    )
             return _finish(rows)
         if extension == ".docx":
             document = Document(path)
-            parts = [paragraph.text for paragraph in document.paragraphs]
+            parts: list[str] = []
+            characters = 0
+            for paragraph in document.paragraphs:
+                characters = _append_bounded(parts, paragraph.text, characters)
             for table in document.tables:
-                parts.extend("\t".join(cell.text.strip() for cell in row.cells) for row in table.rows)
+                for row in table.rows:
+                    characters = _append_bounded(
+                        parts, "\t".join(cell.text.strip() for cell in row.cells), characters
+                    )
             return _finish(parts)
         if extension == ".pdf":
             reader = PdfReader(str(path), strict=False)
@@ -52,15 +71,9 @@ def extract_text(path: Path, extension: str) -> str:
             if len(reader.pages) > MAX_PDF_PAGES:
                 raise ExtractionError("PDF exceeds the 200 page limit.")
             parts: list[str] = []
-            extracted_characters = 0
+            characters = 0
             for page in reader.pages:
-                page_text = page.extract_text() or ""
-                extracted_characters += len(page_text)
-                if extracted_characters > MAX_CHARS:
-                    raise ExtractionError(
-                        "Extracted text exceeds the 1,000,000 character limit."
-                    )
-                parts.append(page_text)
+                characters = _append_bounded(parts, page.extract_text() or "", characters)
             return _finish(parts)
     except ExtractionError:
         raise
