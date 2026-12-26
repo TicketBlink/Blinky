@@ -44,7 +44,7 @@ def _profile_payload(profile: LocalAIProfile | None) -> dict:
     return {
         "simulator_model": profile.simulator_model if profile else None,
         "evaluator_model": profile.evaluator_model if profile else None,
-        "provider": profile.provider if profile else "ollama",
+        "provider": (profile.provider or "ollama") if profile else "ollama",
         "openai_compatible_base_url": profile.openai_compatible_base_url if profile else None,
     }
 
