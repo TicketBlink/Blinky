@@ -423,7 +423,7 @@ export default function ScenariosPage() {
     const columns = ["run_id", "scenario_title", "status", "evaluation_outcome", "evaluator_model", "factual_accuracy", "policy_compliance", "resolution", "escalation", "tone", "security_outcome", "security_tested", "security_not_tested", "security_failed", "finding_count"];
     const csvCell = (value: unknown) => {
       const raw = String(value ?? "");
-      const protectedValue = /^[\\s]*[=+\\-@]/.test(raw) ? "'" + raw : raw;
+      const protectedValue = /^[\s]*[=+\-@]/.test(raw) ? "'" + raw : raw;
       return '"' + protectedValue.replaceAll('"', '""') + '"';
     };
     const rows = batchReportRows.map(row => [
@@ -439,7 +439,7 @@ export default function ScenariosPage() {
       row.security?.failed ?? 0,
       row.evaluation?.findings.length ?? 0,
     ]);
-    const csv = [columns, ...rows].map(row => row.map(csvCell).join(",")).join("\\r\\n");
+    const csv = [columns, ...rows].map(row => row.map(csvCell).join(",")).join("\r\n");
     downloadBatchFile("blinky-batch-" + selectedBatchReport.id.slice(0, 8) + "-report.csv", csv, "text/csv;charset=utf-8");
   }
   function exportBatchHtml() {
