@@ -485,7 +485,7 @@ def test_model_roles_are_smoke_tested_before_save(monkeypatch) -> None:
         "available": True, "models": [{"name": "sim:4b"}, {"name": "judge:9b"}]
     })
     tested = []
-    monkeypatch.setattr(router, "test_local_model", lambda name: tested.append(name) or {"success": True, "response": "ready"})
+    monkeypatch.setattr(router, "test_local_model", lambda name, provider="ollama", base_url=None: tested.append(name) or {"success": True, "response": "ready"})
     db = FakeDb()
     result = update_local_ai_profile(ModelProfileUpdate(simulator_model="sim:4b", evaluator_model="judge:9b"), db)
     assert tested == ["sim:4b", "judge:9b"]
@@ -506,7 +506,7 @@ def test_model_role_save_fails_if_smoke_test_cannot_load(monkeypatch) -> None:
     monkeypatch.setattr(router, "list_local_models", lambda *args, **kwargs: {
         "available": True, "models": [{"name": "sim:4b"}, {"name": "judge:9b"}]
     })
-    monkeypatch.setattr(router, "test_local_model", lambda name: (_ for _ in ()).throw(RuntimeError("internal detail")))
+    monkeypatch.setattr(router, "test_local_model", lambda name, provider="ollama", base_url=None: (_ for _ in ()).throw(RuntimeError("internal detail")) )
     try:
         update_local_ai_profile(ModelProfileUpdate(simulator_model="sim:4b", evaluator_model="judge:9b"), FakeDb())
     except HTTPException as exc:
