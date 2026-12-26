@@ -142,7 +142,7 @@ const migration = spawnSync(
 if (migration.error || migration.status !== 0) {
   console.error(
     "Database setup failed. Install API dependencies with: " +
-    "node scripts/run-python.mjs -m pip install -e \"apps/api[dev]\"",
+    "npm run setup:browser",
   );
   process.exit(migration.status ?? 1);
 }
