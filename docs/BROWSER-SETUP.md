@@ -69,25 +69,25 @@ Do not run the fresh-checkout command over an existing Blinky folder that contai
 
    The origin must be `https://github.com/TicketBlink/Blinky.git`. Do not reset, clean, or pull over local changes.
 
-6. Install frontend dependencies:
+7. Install frontend dependencies:
 
    ```bash
    npm install
    ```
 
-7. Install API dependencies:
+8. Install API dependencies:
 
    ```bash
    node scripts/run-python.mjs -m pip install -e "apps/api[dev]"
    ```
 
-8. Start both services:
+9. Start both services:
 
    ```bash
    npm run start:browser
    ```
 
-9. Open http://127.0.0.1:3000. Leave the terminal running. Press Ctrl+C to stop Blinky.
+10. Open http://127.0.0.1:3000. Leave the terminal running. Press Ctrl+C to stop Blinky.
 
 ## Reuse an existing local AI model
 
