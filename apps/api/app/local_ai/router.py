@@ -174,9 +174,9 @@ def update_local_ai_profile(payload: ModelProfileUpdate, db: DbSession) -> dict:
         try:
             test_result = test_local_model(model_name, payload.provider, payload.openai_compatible_base_url)
         except (OllamaModelLoadError, RuntimeError):
-            raise HTTPException(status_code=503, detail=f"Blinky could not load-test {model_name}. Check local memory and the selected AI runtime, then try again.") from None
-        if not test_result.get("success") or not isinstance(test_result.get("response"), str) or not test_result["response"].strip():
-            raise HTTPException(status_code=422, detail=f"The local smoke test did not receive a usable response from {model_name}.")
+            raise HTTPException(status_code=503, detail=f"Blinky could not verify the required response from {model_name}. Check the model/runtime and try again.") from None
+        if not test_result.get("success") or test_result.get("matched") is not True or not isinstance(test_result.get("response"), str) or not test_result["response"].strip():
+            raise HTTPException(status_code=422, detail=f"The local smoke test did not receive the exact expected response from {model_name}.")
 
     profile = db.get(LocalAIProfile, 1)
     if profile is None:
