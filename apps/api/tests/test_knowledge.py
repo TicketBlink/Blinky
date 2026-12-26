@@ -161,3 +161,37 @@ def test_quality_report_endpoint_returns_local_analysis(client: TestClient) -> N
     assert report["document_count"] == 1
     assert report["analysis_mode"] == "deterministic_local_checks"
     assert any(item["type"] == "thin_content" for item in report["findings"])
+
+
+
+def test_pdf_extraction_stops_when_text_limit_is_exceeded(tmp_path: Path, monkeypatch) -> None:
+    from app.knowledge import extraction
+
+    class Page:
+        def __init__(self, value: str, should_be_read: bool = True):
+            self.value = value
+            self.should_be_read = should_be_read
+
+        def extract_text(self) -> str:
+            if not self.should_be_read:
+                raise AssertionError("PDF extraction continued after exceeding its text limit.")
+            return self.value
+
+    class Pages:
+        def __iter__(self):
+            yield Page("A" * extraction.MAX_CHARS)
+            yield Page("must not be extracted", should_be_read=False)
+
+    class Reader:
+        is_encrypted = False
+        pages = Pages()
+
+        def __init__(self, *_args, **_kwargs):
+            pass
+
+    monkeypatch.setattr(extraction, "PdfReader", Reader)
+    pdf_path = tmp_path / "oversized-text.pdf"
+    pdf_path.write_bytes(b"%PDF-1.4")
+
+    with pytest.raises(extraction.ExtractionError, match="1,000,000 character limit"):
+        extraction.extract_text(pdf_path, ".pdf")
