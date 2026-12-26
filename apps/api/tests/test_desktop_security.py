@@ -83,3 +83,40 @@ def test_desktop_development_allows_only_local_next_origin(monkeypatch) -> None:
         },
     )
     assert response.status_code == 200
+
+
+def test_browser_mode_rejects_untrusted_origin(monkeypatch) -> None:
+    settings = get_settings()
+    monkeypatch.setattr(settings, "desktop_mode", False)
+    monkeypatch.setattr(settings, "environment", "development")
+    monkeypatch.setattr(settings, "cors_origins", ["http://127.0.0.1:3000", "http://localhost:3000"])
+    response = TestClient(app).post(
+        "/api/v1/scenarios",
+        headers={"Origin": "https://attacker.example", "Sec-Fetch-Site": "cross-site"},
+        json={
+            "title": "Cross-site attempt",
+            "customer_goal": "Try to alter local data",
+            "opening_message": "Hello",
+            "expected_behavior": "Do not create a scenario.",
+        },
+    )
+    assert response.status_code == 403
+    assert response.json()["detail"] == "Cross-site requests are not allowed."
+
+
+def test_browser_mode_rejects_unapproved_origin_even_without_fetch_metadata(monkeypatch) -> None:
+    settings = get_settings()
+    monkeypatch.setattr(settings, "desktop_mode", False)
+    monkeypatch.setattr(settings, "environment", "development")
+    monkeypatch.setattr(settings, "cors_origins", ["http://127.0.0.1:3000", "http://localhost:3000"])
+    response = TestClient(app).get("/health", headers={"Origin": "https://attacker.example"})
+    assert response.status_code == 403
+
+
+def test_browser_mode_accepts_configured_local_origin(monkeypatch) -> None:
+    settings = get_settings()
+    monkeypatch.setattr(settings, "desktop_mode", False)
+    monkeypatch.setattr(settings, "environment", "development")
+    monkeypatch.setattr(settings, "cors_origins", ["http://127.0.0.1:3000", "http://localhost:3000"])
+    response = TestClient(app).get("/health", headers={"Origin": "http://127.0.0.1:3000", "Sec-Fetch-Site": "same-site"})
+    assert response.status_code == 200
