@@ -40,6 +40,7 @@ const env = {
   DATABASE_URL: databaseUrl,
   UPLOADS_DIRECTORY: uploadsDir,
   NEXT_PUBLIC_API_BASE_URL: "http://127.0.0.1:8000",
+  CORS_ORIGINS: '["http://127.0.0.1:3000","http://localhost:3000"]',
 };
 delete env.BLINKY_DESKTOP_MODE;
 delete env.BLINKY_DESKTOP_TOKEN;
