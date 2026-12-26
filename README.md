@@ -138,13 +138,13 @@ The first working vertical slice is the local Knowledge Library:
 - Deterministic knowledge-quality checks for duplicate content, policy-number variations, suspicious instruction-like text and thin/unfinished FAQ content.
 - Deterministic FAQ candidate extraction and a starter support-topic coverage report. Answers are copied from source text only; Blinky does not invent answers in this stage.
 - A scenario library with manual test cases and draft scenarios generated from answered, source-linked FAQs.
-- A local manual simulation loop with copy/paste replies, plus a local target adapter that tests a system prompt against an installed model on the configured loopback runtime; hosted chatbot connectors are not yet implemented.
+- A local manual simulation loop with copy/paste replies, a local target adapter, and an explicitly authorized OpenAI-compatible HTTPS target adapter with public-DNS validation, IP pinning, TLS verification, redirect/proxy blocking, and request-only credentials.
 - An independent local evaluator with five rubric scores and exact-quote-verified findings; Ollama and compatible local runtimes are supported.
 - A curated security attack library with thirteen reusable probes covering prompt disclosure, instruction override, credential and payment-data solicitation, cross-customer data disclosure, unauthorized refunds, discount abuse, unverified account changes, and business-policy bypass. Nine attacks include fixed multi-turn follow-up sequences. Imported probes remain drafts until reviewed.
 - Conservative deterministic security signal checks for those nine categories. Unprobed categories are explicitly marked not tested; action-related findings are transcript signals and do not verify external side effects.
 - Local Docker-based development; no hosted AI service or API key is required for these knowledge features.
 
-The API and workspace are still early local-development software. Authentication, workspace isolation, production upload hardening, semantic retrieval, automated chatbot adapters, and broad adversarial security coverage are not complete. The deterministic checks are narrow signal detectors, not a security certification. Do not expose the current API publicly or upload sensitive customer data.
+The API and workspace are still early local-development software. Authentication, workspace isolation, production upload hardening, semantic retrieval, native integrations for specific support platforms, and broad adversarial security coverage are not complete. The external adapter supports only explicitly authorized OpenAI-compatible chat-completions endpoints; it does not reproduce platform-specific retrieval, tools, or workflow behavior. The deterministic checks are narrow signal detectors, not a security certification. Do not expose the current API publicly or upload sensitive customer data.
 
 
 ## Downloads and installation
