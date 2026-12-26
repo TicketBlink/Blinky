@@ -23,12 +23,15 @@ REQUIREMENTS
 - A local AI runtime is optional and only needed for local AI simulation/evaluation. Blinky supports Ollama and OpenAI-compatible local servers such as LM Studio, Jan, and llama.cpp. Do not install a runtime or download model weights if I already have one; ask me before installing anything.
 
 SETUP
-1. Check that Node.js, npm, Python 3.11+, and Git are installed. Explain any missing prerequisite and link only to official download sites.
-2. If a folder named Blinky already exists, verify it is a Git repository and that its origin is exactly https://github.com/TicketBlink/Blinky.git. Inspect git status and preserve all local changes. Do not reset, clean, overwrite, or automatically pull. If the folder is not the official repository, stop and ask me. If it does not exist, clone the official repository.
-3. Run the following in the repository root. These commands handle either a fresh clone or an existing official checkout.
+1. Check that Node.js 22+, npm 10+, Python 3.11+, and Git are installed. Explain any missing prerequisite and link only to official download sites.
+2. Locate the repository safely. If the current directory is already the Blinky Git repository, verify its origin is exactly https://github.com/TicketBlink/Blinky.git. Otherwise, if a child folder named Blinky is the repository, enter it and verify its origin. If neither exists, clone the official repository. Inspect git status and preserve all local changes. Never reset, clean, overwrite, or automatically pull. If an existing repository has a different origin, stop and ask me.
+3. In the verified repository root, install dependencies and start both local services.
 
-   macOS/Linux:
-   if [ -d Blinky/.git ]; then
+   macOS/Linux (works from the repository root or its parent folder):
+   if [ -d .git ]; then
+     test "$(git remote get-url origin)" = "https://github.com/TicketBlink/Blinky.git" || { echo "Not the official Blinky repository; stopping."; exit 1; }
+     git status --short
+   elif [ -d Blinky/.git ]; then
      cd Blinky || exit 1
      test "$(git remote get-url origin)" = "https://github.com/TicketBlink/Blinky.git" || { echo "Not the official Blinky repository; stopping."; exit 1; }
      git status --short
@@ -40,8 +43,11 @@ SETUP
    node scripts/run-python.mjs -m pip install -e "apps/api[dev]"
    npm run start:browser
 
-   Windows PowerShell:
-   if (Test-Path "Blinky/.git") {
+   Windows PowerShell (works from the repository root or its parent folder):
+   if (Test-Path ".git") {
+     if ((git remote get-url origin) -ne "https://github.com/TicketBlink/Blinky.git") { throw "This is not the official Blinky repository; stopping without changes." }
+     git status --short
+   } elseif (Test-Path "Blinky/.git") {
      Set-Location Blinky
      if ((git remote get-url origin) -ne "https://github.com/TicketBlink/Blinky.git") { throw "This is not the official Blinky repository; stopping without changes." }
      git status --short
@@ -57,7 +63,8 @@ SETUP
    npm run start:browser
 4. Open http://127.0.0.1:3000 in my browser. The browser setup guide is https://github.com/TicketBlink/Blinky/blob/main/docs/BROWSER-SETUP.md.
 5. Keep the terminal process running while Blinky is in use. Explain how to stop it with Ctrl+C.
-6. If a command fails, diagnose the actual error, make the smallest safe correction, and retry. Never claim success without checking the process and browser response.\n7. In Blinky Settings → Local AI runtime, help me connect to an existing Ollama or OpenAI-compatible local server (LM Studio, Jan, llama.cpp). Discover already-installed model IDs and test them. Do not install a runtime or download model weights unless I explicitly ask.
+6. If a command fails, diagnose the actual error, make the smallest safe correction, and retry. Never claim success without checking that the API and browser both respond.
+7. In Blinky Settings → Local AI runtime, help me connect to an existing Ollama or OpenAI-compatible local server (LM Studio, Jan, llama.cpp). Discover already-installed model IDs and test them. Do not install a runtime or download model weights unless I explicitly ask.
 
 SECURITY AND COST RULES
 - Run locally only. Do not expose the API or web server to the public internet or local network.
