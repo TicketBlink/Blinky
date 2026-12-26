@@ -104,7 +104,7 @@ export default function OnboardingPage() {
   const modelsReady = ollamaReady && (runtime?.model_count ?? 0) > 0;
   return <main className="knowledge-page">
     <div className="knowledge-breadcrumb"><a href="/">Workspace</a><span>/</span>First-launch setup</div>
-    <div className="knowledge-heading"><div><div className="eyebrow">WELCOME TO BLINKY</div><h1>Let’s get your local setup ready.</h1><p>A guided check before you configure models and run your first test.</p></div><button className="upload-button" type="button" disabled={loading} onClick={() => void checkSetup()}>{loading ? "Checking…" : "Run checks again"}</button></div>
+    <div className="knowledge-heading"><div><div className="eyebrow">WELCOME TO BLINKY</div><h1>Let’s get your local setup ready.</h1><p>Check what is already installed first. Blinky reuses compatible local models instead of downloading them again.</p></div><button className="upload-button" type="button" disabled={loading} onClick={() => void checkSetup()}>{loading ? "Checking…" : "Run checks again"}</button></div>
     {error && <div className="message error" role="alert">{error}</div>}
     <section className="quality-panel">
       <div className="quality-heading"><div><h2>1. Your computer</h2><p>Detected locally. This information is not sent to a cloud service.</p></div><span className="severity">{loading ? "Checking" : device ? "Detected" : "Pending"}</span></div>
@@ -114,11 +114,12 @@ export default function OnboardingPage() {
       <div className="quality-heading"><div><h2>2. Ollama local runtime</h2><p>Blinky uses your local Ollama installation. It does not fall back to cloud AI.</p></div><span className={"severity " + (ollamaReady ? "" : "warning")}>{loading ? "Checking" : ollamaReady ? "Connected" : "Not ready"}</span></div>
       <p>{runtime?.message ?? (loading ? "Checking the local Ollama server…" : "Runtime status unavailable.")}</p>
       {runtime && <><div className="scenario-expected"><b>Ollama executable:</b> {runtime.executable_detected ? "Detected on the API process PATH" : "Not detected (GUI-only installs may not appear on PATH)"}</div><div className="scenario-expected"><b>Version:</b> {runtime.version ?? "Unavailable"}</div><div className="scenario-expected"><b>Installed models:</b> {runtime.model_count}</div></>}
-      <p><a href="https://ollama.com/download" target="_blank" rel="noreferrer">Get Ollama from its official download page</a>. Install and open it, then return and run the checks again. Blinky never installs software or downloads model weights without your action.</p>
+      <p>If Ollama is already installed, simply open it and refresh these checks. Blinky will list models already available in that Ollama installation; you do not need to download them again. If Ollama is not installed, you can get it from the <a href="https://ollama.com/download" target="_blank" rel="noreferrer">official download page</a>. Blinky never installs software or downloads model weights without your action.</p>
     </section>
     <section className="quality-panel">
-      <div className="quality-heading"><div><h2>3. Recommended local models</h2><p>Suggestions based on detected system memory and a conservative model-size catalogue.</p></div><span className="severity">{recommendations?.memory_tier ?? "Checking"}</span></div>
+      <div className="quality-heading"><div><h2>3. Your installed models and recommendations</h2><p>Existing Ollama models appear below automatically. Recommendations are only suggestions if you need another model.</p></div><span className="severity">{recommendations?.memory_tier ?? "Checking"}</span></div>
       {recommendations ? <>
+        {modelInventory?.available && modelInventory.models.length > 0 && <div className="scenario-expected"><b>Already installed — ready to reuse:</b>{modelInventory.models.map(model => <div key={model.name}>{model.name} · {model.size_bytes === null ? "size unavailable" : (model.size_bytes / (1024 ** 3)).toFixed(1) + " GB"}</div>)}<p>These models are already on your computer. Select them in <a href="/settings">Settings</a>; do not download them again.</p></div>}
         <p>{recommendations.recommendation_note}</p>
         <div className="scenario-expected"><b>Simulator role:</b> {recommendations.simulator_model}</div>
         <div className="scenario-expected"><b>Evaluator role:</b> {recommendations.evaluator_model}</div>

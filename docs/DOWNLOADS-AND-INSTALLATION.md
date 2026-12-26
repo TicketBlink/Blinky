@@ -17,6 +17,8 @@ The macOS DMG, macOS app ZIP, and Windows setup EXE will be linked here only aft
 
 ## Run locally in a web browser
 
+The app's **Get started** page at `http://127.0.0.1:3000/get-started` includes a copyable setup prompt for AI coding assistants, OS-specific all-in-one commands, and step-by-step instructions.
+
 This mode runs both the API and Next.js development server on the same computer. It stores its SQLite database and uploaded knowledge documents in the repository's `local-data/` folder. It does not send documents or prompts to a hosted Blinky service.
 
 ### Requirements
@@ -27,6 +29,8 @@ This mode runs both the API and Next.js development server on the same computer.
 - The repository source code.
 
 ### First-time setup
+
+For the simplest guided instructions, open the in-app Get started page after starting Blinky. The commands below are the manual equivalent.
 
 1. Install Node.js and Python from their official websites.
 2. Download or clone this repository.
