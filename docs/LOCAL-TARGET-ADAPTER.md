@@ -11,7 +11,7 @@ Blinky can run a scenario against a target model already installed in the same l
 5. Create a run and choose **Start local AI target test**.
 6. Choose **Generate target reply & next customer turn** to advance the conversation. Finish the run when appropriate, then run the local evaluator and deterministic transcript checks.
 
-The target model is selected independently for each run. The target system prompt is supplied with each step and is not stored in the run transcript or database. Keep it available in the page while the run is active. If the page is refreshed, re-enter the same prompt before continuing.
+The target model is selected independently for each run. Blinky stores the selected model/runtime and a SHA-256 fingerprint of the target system prompt, but never stores the prompt itself. Each step must use the same model, runtime and prompt that were selected at the start; changing any of them is rejected. Keep the prompt available in the page while the run is active. If the page is refreshed, re-enter the exact same prompt before continuing.
 
 ## Security and boundaries
 
