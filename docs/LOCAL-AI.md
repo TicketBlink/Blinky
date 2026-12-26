@@ -141,3 +141,12 @@ The dedicated `/models` screen lists models reported by the configured local Oll
 Saving role assignments performs a bounded local smoke test for each distinct selected model before writing the profile. A model that cannot be loaded or returns no usable text is not saved. This check verifies that Ollama can load and generate with the model; it does not certify response quality or guarantee that the model is suitable for a particular workload.
 
 Model removal requires explicit confirmation in the UI and a confirmation flag in the API request. The API refuses to remove a model currently assigned to either role. Users must first assign and successfully smoke-test replacement models. Removal uses Ollama's local `DELETE /api/delete` endpoint, then refreshes inventory and reports success only after the model is absent. This removes Ollama model files only; it does not remove Blinky documents, scenarios, transcripts, reports, or backups.
+
+
+## Local-AI scenario drafting
+
+On the Scenarios page, choose **Generate with local AI** to create up to five scenario ideas from the earliest processed knowledge chunks. This uses the saved simulator model and the currently selected local runtime. It does not use a cloud model or contact a target chatbot.
+
+The model proposes only a title, customer goal, and opening customer message. Blinky supplies the expected-behavior instructions itself and appends the linked source excerpt, rather than asking the model to invent or summarize policy. Each generated scenario is saved as a draft with its source document and chunk IDs. Review the draft and source before marking it ready. Repeated generation does not create another active AI-generated draft for the same source chunk.
+
+Generation is bounded to five source chunks per request, 6,000 characters per source chunk, a 30-second model request timeout, and a 12 KB response. Model output is treated as untrusted and validated before saving. It is an idea generator, not proof that the scenario is complete or that the source itself is correct.
