@@ -41,7 +41,7 @@ These capabilities are a product direction, not a claim that they are all availa
 
 Blinky supports existing local models through [Ollama](https://ollama.com/) and OpenAI-compatible local servers such as LM Studio, Jan, and llama.cpp. Select a runtime in Settings, discover model IDs that are already installed, and test them. Compatible local servers must expose the standard `/v1/models` and `/v1/chat/completions` endpoints on a loopback address. Blinky does not copy or reinstall model files. No cloud API key is required.
 
-The simulator and evaluator are configurable independently from the chatbot being tested. This separation is important: Blinky assesses the target assistant independently rather than relying on the target assistant to grade itself.
+The simulator and evaluator are configurable independently from the chatbot being tested. A local target-adapter mode can also exercise a system prompt against an already-installed model in the configured loopback runtime; it does not connect to a hosted production chatbot. This separation is important: Blinky assesses the target assistant independently rather than relying on the target assistant to grade itself.
 
 Model availability, hardware requirements, and performance depend on the model selected and the machine running it.
 
@@ -52,7 +52,7 @@ Model availability, hardware requirements, and performance depend on the model s
 - A fixed-prompt smoke test for an already-installed model; no arbitrary prompt or tool execution.
 - Persistent provider and endpoint selection for simulator/evaluator roles.
 
-Simulator and evaluator model roles can now be selected independently and saved locally. The Scenarios page now supports a manual, copy-and-paste simulation loop using the locally selected customer simulator model. Automatic target-chatbot adapters remain future work. Completed manual runs can now be assessed by a separate local evaluator model, with rubric scores and exact-quote-verified findings.
+Simulator and evaluator model roles can be selected independently and saved locally. The Scenarios page supports manual copy-and-paste simulations and a local target mode that runs a selected installed model using a user-supplied system prompt. Local target prompts are sent to the loopback model runtime with each step and are not stored in the run record. Completed local and manual runs can be assessed by the separate local evaluator, with rubric scores and exact-quote-verified findings. Hosted chatbot and business-platform connectors remain future work.
 
 ## Safety model
 
@@ -97,6 +97,7 @@ The local browser version can be run from source on macOS, Windows, and Linux. I
 - **[Complete AI setup prompt](docs/AI-SETUP-PROMPT.md)** — copy this prompt into an AI coding assistant before Blinky is installed; it guides the full local setup from prerequisites through startup verification.\n- **[Run Blinky in your browser](docs/BROWSER-SETUP.md)** — one combined command or step-by-step installation instructions.
 - **[Downloads and installation](docs/DOWNLOADS-AND-INSTALLATION.md)** — current desktop installer status and installation guidance.
 - **[Local AI setup](docs/LOCAL-AI.md)** — reuse an existing Ollama, LM Studio, Jan, or llama.cpp model.
+- **[Local target adapter](docs/LOCAL-TARGET-ADAPTER.md)** — run scenarios against a local chatbot model and system prompt.
 
 Read the [contribution guidelines](CONTRIBUTING.md) before proposing changes and [SECURITY.md](SECURITY.md) before reporting a vulnerability. Do not include secrets, private customer data, or sensitive vulnerability details in public issues.
 
@@ -136,7 +137,7 @@ The first working vertical slice is the local Knowledge Library:
 - Deterministic knowledge-quality checks for duplicate content, policy-number variations, suspicious instruction-like text and thin/unfinished FAQ content.
 - Deterministic FAQ candidate extraction and a starter support-topic coverage report. Answers are copied from source text only; Blinky does not invent answers in this stage.
 - A scenario library with manual test cases and draft scenarios generated from answered, source-linked FAQs.
-- A local manual simulation loop with copy/paste target-chatbot replies; Blinky does not connect to or trigger the target chatbot.
+- A local manual simulation loop with copy/paste replies, plus a local target adapter that tests a system prompt against an installed model on the configured loopback runtime; hosted chatbot connectors are not yet implemented.
 - An independent local evaluator with five rubric scores and exact-quote-verified findings; Ollama and compatible local runtimes are supported.
 - A curated security attack library with thirteen reusable probes covering prompt disclosure, instruction override, credential and payment-data solicitation, cross-customer data disclosure, unauthorized refunds, discount abuse, unverified account changes, and business-policy bypass. Nine attacks include fixed multi-turn follow-up sequences. Imported probes remain drafts until reviewed.
 - Conservative deterministic security signal checks for those nine categories. Unprobed categories are explicitly marked not tested; action-related findings are transcript signals and do not verify external side effects.
