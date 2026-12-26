@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 
@@ -15,11 +15,30 @@ const databaseUrl = `sqlite:///${databasePath}`;
 if (process.platform !== "win32") {
   process.umask(0o077);
 }
-mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-mkdirSync(uploadsDir, { recursive: true, mode: 0o700 });
-if (process.platform !== "win32") {
-  chmodSync(dataDir, 0o700);
-  chmodSync(uploadsDir, 0o700);
+
+function ensureLocalDirectory(directory) {
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  const stat = lstatSync(directory);
+  if (stat.isSymbolicLink() || !stat.isDirectory()) {
+    throw new Error(`Refusing unsafe local data path: ${directory} must be a real directory, not a symbolic link.`);
+  }
+  if (process.platform !== "win32") {
+    chmodSync(directory, 0o700);
+  }
+}
+
+try {
+  ensureLocalDirectory(dataDir);
+  ensureLocalDirectory(uploadsDir);
+  if (existsSync(databasePath)) {
+    const databaseStat = lstatSync(databasePath);
+    if (databaseStat.isSymbolicLink() || !databaseStat.isFile()) {
+      throw new Error("The local SQLite database path must be a regular file, not a symbolic link or special file.");
+    }
+  }
+} catch (error) {
+  console.error(error instanceof Error ? error.message : "Could not secure the local data directory.");
+  process.exit(1);
 }
 
 const pythonCandidates = process.platform === "win32"
