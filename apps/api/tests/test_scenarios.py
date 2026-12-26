@@ -503,3 +503,43 @@ def test_knowledge_derived_scenario_with_missing_source_cannot_enter_batch(clien
     response = client.post("/api/v1/simulation-batches", json={"scenario_ids": [scenario_id]})
     assert response.status_code == 409
     assert "no valid source link" in response.json()["detail"]
+
+
+def test_local_ai_scenario_generation_advances_to_unused_knowledge_chunks(client: TestClient, monkeypatch):
+    from app.local_ai.models import LocalAIProfile
+    from app.scenarios import router as scenario_router
+
+    for index in range(6):
+        response = client.post(
+            "/api/v1/knowledge/documents",
+            files={"file": (f"policy-{index}.txt", f"Policy topic {index}: customers can contact support for topic {index}.".encode(), "text/plain")},
+        )
+        assert response.status_code == 201
+
+    with TestingSession() as session:
+        session.add(LocalAIProfile(id=1, simulator_model="simulator:8b", evaluator_model="judge:14b"))
+        session.commit()
+
+    def fake_ideas(model_name, chunks, provider, base_url):
+        return [
+            {
+                "source_index": index,
+                "title": f"Policy topic {index}",
+                "customer_goal": f"Ask about policy topic {index}.",
+                "opening_message": f"Can you explain policy topic {index}?",
+            }
+            for index in range(len(chunks))
+        ]
+
+    monkeypatch.setattr(scenario_router, "generate_scenario_ideas", fake_ideas)
+    first = client.post("/api/v1/scenarios/generate-from-knowledge")
+    assert first.status_code == 201
+    assert len(first.json()) == 5
+
+    second = client.post("/api/v1/scenarios/generate-from-knowledge")
+    assert second.status_code == 201
+    assert len(second.json()) == 1
+
+    third = client.post("/api/v1/scenarios/generate-from-knowledge")
+    assert third.status_code == 201
+    assert third.json() == []

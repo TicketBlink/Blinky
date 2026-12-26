@@ -145,7 +145,7 @@ Model removal requires explicit confirmation in the UI and a confirmation flag i
 
 ## Local-AI scenario drafting
 
-On the Scenarios page, choose **Generate with local AI** to create up to five scenario ideas from the earliest processed knowledge chunks. This uses the saved simulator model and the currently selected local runtime. It does not use a cloud model or contact a target chatbot.
+On the Scenarios page, choose **Generate with local AI** to create up to five scenario ideas from the next available processed knowledge chunks. Blinky skips chunks that already have a non-archived AI-generated scenario, so repeated requests continue through the knowledge library instead of repeatedly selecting the same first five chunks. When all eligible chunks already have drafts, the endpoint returns an empty result. This uses the saved simulator model and the currently selected local runtime. It does not use a cloud model or contact a target chatbot.
 
 The model proposes only a title, customer goal, and opening customer message. Blinky supplies the expected-behavior instructions itself and appends the linked source excerpt, rather than asking the model to invent or summarize policy. Each generated scenario is saved as a draft with its source document and chunk IDs. Review the draft and source before marking it ready. Repeated generation does not create another active AI-generated draft for the same source chunk.
 
