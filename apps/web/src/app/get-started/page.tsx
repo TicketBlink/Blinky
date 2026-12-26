@@ -31,7 +31,7 @@ SETUP
    npm run start:browser
 4. Open http://127.0.0.1:3000 in my browser.
 5. Keep the terminal process running while Blinky is in use. Explain how to stop it with Ctrl+C.
-6. If a command fails, diagnose the actual error, make the smallest safe correction, and retry. Never claim success without checking the process and browser response.
+6. If a command fails, diagnose the actual error, make the smallest safe correction, and retry. Never claim success without checking the process and browser response.\n7. In Blinky Settings → Local AI runtime, help me connect to an existing Ollama or OpenAI-compatible local server (LM Studio, Jan, llama.cpp). Discover already-installed model IDs and test them. Do not install a runtime or download model weights unless I explicitly ask.
 
 SECURITY AND COST RULES
 - Run locally only. Do not expose the API or web server to the public internet or local network.
