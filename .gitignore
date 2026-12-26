@@ -130,3 +130,6 @@ Desktop.ini
 apps/desktop/gen/
 apps/desktop/resources/blinky-api/*
 !apps/desktop/resources/blinky-api/.gitkeep
+
+# Native release outputs
+release-artifacts/

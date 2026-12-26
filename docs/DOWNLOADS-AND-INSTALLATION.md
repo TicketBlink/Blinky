@@ -4,14 +4,14 @@
 
 **There is no public installer release yet.** The repository currently has no published release assets, so there are no valid DMG, ZIP, or Windows installer download links to provide. Do not download binaries from unofficial mirrors or treat build folders from a developer checkout as release packages.
 
-The macOS DMG, portable ZIP, and Windows installer will be linked here only after native builds and installation checks have passed. The first supported desktop targets are Apple Silicon macOS and Windows 10/11 x64. Intel Mac support is not promised for the first release.
+The macOS DMG, macOS app ZIP, and Windows setup EXE will be linked here only after native builds and installation checks have passed. The first supported desktop targets are Apple Silicon macOS and Windows 10/11 x64. Intel Mac support is not promised for the first release.
 
 ## Choose how to run Blinky
 
 | Method | Availability | Notes |
 | --- | --- | --- |
 | macOS DMG | Not released | Requires a native macOS build and install test. |
-| Portable ZIP | Not released | Package format and launch behavior still need validation on each supported OS. |
+| macOS app ZIP | Not released | ZIP contains the macOS `.app` bundle; it is an alternative to the DMG, not a source-code ZIP. |
 | Windows installer (.exe) | Not released | Requires a native Windows x64 build and clean-machine install test. |
 | Local web browser | Developer/local preview | Available from a source checkout using the one-command launcher below; this is not a hosted website. |
 
@@ -91,13 +91,13 @@ The first release may be unsigned. If macOS displays a Gatekeeper warning, do no
 
 The first release may be unsigned and Windows SmartScreen may show a warning. Do not claim that the installer is signed.
 
-### Portable ZIP
+### macOS app ZIP
 
-A portable ZIP is not available yet. We will publish platform-specific instructions only after deciding and validating whether it contains a self-contained app bundle or an unpacked application directory. Do not assume that extracting an arbitrary source ZIP is equivalent to installing Blinky.
+The planned ZIP download contains the complete `Blinky.app` application bundle. After downloading, extract the ZIP on macOS and move `Blinky.app` into Applications. The ZIP is not a source-code archive and is not intended to be portable between operating systems. It will be published only after the native macOS build and clean-machine installation checks pass.
 
 ## Official release links
 
 - **GitHub Releases:** https://github.com/TicketBlink/Blinky/releases
 - **Source code:** https://github.com/TicketBlink/Blinky
 
-When a release is published, this section will list the exact DMG, ZIP, and Windows installer asset links, checksums, supported operating systems, and release notes. Until then, the GitHub Releases page may be empty.
+When a release is published, this section will list the exact macOS DMG, macOS app ZIP, and Windows setup EXE asset links, checksums, supported operating systems, and release notes. Until then, the GitHub Releases page may be empty.
