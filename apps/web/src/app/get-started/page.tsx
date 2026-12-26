@@ -24,14 +24,25 @@ REQUIREMENTS
 
 SETUP
 1. Check that Node.js, npm, Python 3.11+, and Git are installed. Explain any missing prerequisite and link only to official download sites.
-2. Clone https://github.com/TicketBlink/Blinky.git if the Blinky folder does not already exist. If it exists, inspect its Git remote and current state before changing anything. Do not overwrite my work.
-3. Run the matching command for my operating system. On macOS/Linux:
-   git clone https://github.com/TicketBlink/Blinky.git && cd Blinky && npm install && node scripts/run-python.mjs -m pip install -e "apps/api[dev]" && npm run start:browser
+2. If a folder named Blinky already exists, verify it is a Git repository and that its origin is exactly https://github.com/TicketBlink/Blinky.git. Inspect git status and preserve all local changes. Do not reset, clean, overwrite, or automatically pull. If the folder is not the official repository, stop and ask me. If it does not exist, clone the official repository.
+3. Run the following in the repository root. These commands handle either a fresh clone or an existing official checkout.
 
-   On Windows PowerShell:
-   git clone https://github.com/TicketBlink/Blinky.git
-   if ($LASTEXITCODE -ne 0) { throw "Git clone failed" }
-   Set-Location Blinky
+   macOS/Linux:
+   if [ -d Blinky/.git ]; then cd Blinky && test "$(git remote get-url origin)" = "https://github.com/TicketBlink/Blinky.git" && git status --short; else git clone https://github.com/TicketBlink/Blinky.git && cd Blinky; fi
+   npm install
+   node scripts/run-python.mjs -m pip install -e "apps/api[dev]"
+   npm run start:browser
+
+   Windows PowerShell:
+   if (Test-Path "Blinky/.git") {
+     Set-Location Blinky
+     if ((git remote get-url origin) -ne "https://github.com/TicketBlink/Blinky.git") { throw "This is not the official Blinky repository; stopping without changes." }
+     git status --short
+   } else {
+     git clone https://github.com/TicketBlink/Blinky.git
+     if ($LASTEXITCODE -ne 0) { throw "Git clone failed" }
+     Set-Location Blinky
+   }
    npm install
    if ($LASTEXITCODE -ne 0) { throw "npm install failed" }
    node scripts/run-python.mjs -m pip install -e "apps/api[dev]"
