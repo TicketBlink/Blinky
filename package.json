@@ -18,7 +18,9 @@
     "start:browser": "node scripts/start-browser-local.mjs",
     "desktop:package:macos": "node scripts/run-python.mjs scripts/package-desktop-artifacts.py macos",
     "desktop:package:windows": "node scripts/run-python.mjs scripts/package-desktop-artifacts.py windows",
-    "check:local": "node scripts/check-local.mjs"
+    "check:local": "node scripts/check-local.mjs",
+    "setup:browser": "node scripts/setup-python.mjs dev",
+    "setup:desktop": "node scripts/setup-python.mjs desktop"
   },
   "engines": {
     "node": ">=22.0.0",
