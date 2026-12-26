@@ -34,7 +34,7 @@ function findPython() {
     const probe = spawnSync(candidate.command, [...candidate.prefix, "--version"], {
       encoding: "utf8", timeout: 5000,
     });
-    const match = `${probe.stdout ?? ""} ${probe.stderr ?? ""}`.match(/Python\\s+(\\d+)\\.(\\d+)/);
+    const match = `${probe.stdout ?? ""} ${probe.stderr ?? ""}`.match(/Python +([0-9]+)[.]([0-9]+)/);
     if (!probe.error && probe.status === 0 && match &&
         (Number(match[1]) > 3 || (Number(match[1]) === 3 && Number(match[2]) >= 11))) {
       return candidate;
