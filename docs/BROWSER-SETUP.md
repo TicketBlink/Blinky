@@ -48,37 +48,46 @@ Do not run the fresh-checkout command over an existing Blinky folder that contai
 1. Install Git from https://git-scm.com/downloads.
 2. Install Node.js 22+ from https://nodejs.org/en/download.
 3. Install Python 3.11+ from https://www.python.org/downloads/.
-4. Clone the repository:
+4. If you do not already have a checkout, clone the repository:
 
    ```bash
    git clone https://github.com/TicketBlink/Blinky.git
    ```
 
-5. Enter the project:
+5. Enter the project folder (skip this step if your terminal is already in the repository root; skip cloning if you already have the official checkout):
 
    ```bash
    cd Blinky
    ```
 
-6. Install frontend dependencies:
+6. For an existing checkout, verify its origin and inspect local changes before continuing:
+
+   ```bash
+   git remote get-url origin
+   git status --short
+   ```
+
+   The origin must be `https://github.com/TicketBlink/Blinky.git`. Do not reset, clean, or pull over local changes.
+
+7. Install frontend dependencies:
 
    ```bash
    npm install
    ```
 
-7. Install API dependencies:
+8. Install API dependencies:
 
    ```bash
    node scripts/run-python.mjs -m pip install -e "apps/api[dev]"
    ```
 
-8. Start both services:
+9. Start both services:
 
    ```bash
    npm run start:browser
    ```
 
-9. Open http://127.0.0.1:3000. Leave the terminal running. Press Ctrl+C to stop Blinky.
+10. Open http://127.0.0.1:3000. Leave the terminal running. Press Ctrl+C to stop Blinky.
 
 ## Reuse an existing local AI model
 

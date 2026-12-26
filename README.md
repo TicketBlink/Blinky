@@ -39,17 +39,18 @@ These capabilities are a product direction, not a claim that they are all availa
 
 ## Local AI
 
-The initial local AI integration uses [Ollama](https://ollama.com/). The Settings page can discover installed local models and run a bounded connectivity smoke test against a selected model. No third-party model API key is required for these checks.
+Blinky supports existing local models through [Ollama](https://ollama.com/) and OpenAI-compatible local servers such as LM Studio, Jan, and llama.cpp. Select a runtime in Settings, discover model IDs that are already installed, and test them. Compatible local servers must expose the standard `/v1/models` and `/v1/chat/completions` endpoints on a loopback address. Blinky does not copy or reinstall model files. No cloud API key is required.
 
-The simulator and evaluator should be configurable independently from the chatbot being tested. This separation is important: Blinky must assess the target assistant independently rather than relying on the target assistant to grade itself.
+The simulator and evaluator are configurable independently from the chatbot being tested. This separation is important: Blinky assesses the target assistant independently rather than relying on the target assistant to grade itself.
 
 Model availability, hardware requirements, and performance depend on the model selected and the machine running it.
 
 ## Implemented local AI foundation
 
-- Local Ollama runtime discovery through a bounded, redirect-disabled request.
-- Installed model inventory in the Settings page.
+- Local Ollama and OpenAI-compatible runtime discovery through bounded, redirect-disabled requests.
+- Installed model inventory from the selected local runtime.
 - A fixed-prompt smoke test for an already-installed model; no arbitrary prompt or tool execution.
+- Persistent provider and endpoint selection for simulator/evaluator roles.
 
 Simulator and evaluator model roles can now be selected independently and saved locally. The Scenarios page now supports a manual, copy-and-paste simulation loop using the locally selected customer simulator model. Automatic target-chatbot adapters remain future work. Completed manual runs can now be assessed by a separate local evaluator model, with rubric scores and exact-quote-verified findings.
 
@@ -63,7 +64,7 @@ Uploaded documents and chatbot responses are untrusted input. They must never be
 
 ## Desktop application
 
-Native macOS and Windows installers are planned. The selected direction is a Tauri desktop shell with a packaged local API, SQLite for single-user desktop installs, and Ollama installed separately. The Tauri desktop shell and Python sidecar packaging groundwork are implemented. Native builds and end-to-end verification are still pending. See the [desktop build guide](docs/DESKTOP-APPLICATION.md) and [desktop architecture and security plan](docs/DESKTOP-ARCHITECTURE.md).
+Native macOS and Windows installer packaging is implemented, but no signed installers have been generated or validated yet. The selected direction is a Tauri desktop shell with a packaged local API, SQLite for single-user desktop installs, and a separately installed local AI runtime. Native builds and end-to-end verification are still pending. See the [desktop build guide](docs/DESKTOP-APPLICATION.md) and [desktop architecture and security plan](docs/DESKTOP-ARCHITECTURE.md).
 
 ## Planned architecture
 
@@ -73,31 +74,31 @@ The initial architecture is expected to use:
 - **API and simulation services:** Python and FastAPI.
 - **Persistence:** PostgreSQL, with pgvector where vector search is needed.
 - **Background work:** Redis and worker processes for longer simulation runs.
-- **Local model runtime:** Ollama.
+- **Local model runtime:** Ollama or an OpenAI-compatible local server.
 - **Development environment:** Docker Compose.
 
 This is a proposed starting point and may evolve as implementation and testing progress.
 
 ## Repository layout
 
-The repository structure will take shape as implementation begins. The intended separation is:
+The current repository is organized as:
 
-- `frontend/` — web application.
-- `backend/` — API and application services.
-- `tests/` — automated tests.
-- `docs/` — architecture, setup, and user documentation.
-- `scripts/` — development and maintenance utilities.
+- `apps/web/` — Next.js and TypeScript interface.
+- `apps/api/` — Python and FastAPI backend.
+- `apps/desktop/` — Tauri desktop shell.
+- `apps/api/tests/` — backend tests.
+- `docs/` — architecture, setup, security, and user documentation.
+- `scripts/` — browser startup, desktop builds, packaging, and validation utilities.
 
 ## Getting started
 
-Blinky is not yet ready for a production installation. Setup instructions will be added when the first runnable development version is available.
+The local browser version can be run from source on macOS, Windows, and Linux. It is intended for local evaluation and development, not public hosting or production multi-user use.
 
-For now:
+- **[Run Blinky in your browser](docs/BROWSER-SETUP.md)** — copy a complete AI-coding-assistant setup prompt, use one combined command, or follow the manual steps.
+- **[Downloads and installation](docs/DOWNLOADS-AND-INSTALLATION.md)** — current desktop installer status and installation guidance.
+- **[Local AI setup](docs/LOCAL-AI.md)** — reuse an existing Ollama, LM Studio, Jan, or llama.cpp model.
 
-1. Star or watch this repository to follow development.
-2. Read the [contribution guidelines](CONTRIBUTING.md) before proposing changes.
-3. Review [SECURITY.md](SECURITY.md) before reporting a vulnerability.
-4. Open an issue for bugs, questions, or feature proposals. Do not include secrets, private customer data, or sensitive vulnerability details in public issues.
+Read the [contribution guidelines](CONTRIBUTING.md) before proposing changes and [SECURITY.md](SECURITY.md) before reporting a vulnerability. Do not include secrets, private customer data, or sensitive vulnerability details in public issues.
 
 ## Roadmap
 
@@ -136,7 +137,7 @@ The first working vertical slice is the local Knowledge Library:
 - Deterministic FAQ candidate extraction and a starter support-topic coverage report. Answers are copied from source text only; Blinky does not invent answers in this stage.
 - A scenario library with manual test cases and draft scenarios generated from answered, source-linked FAQs.
 - A local manual simulation loop with copy/paste target-chatbot replies; Blinky does not connect to or trigger the target chatbot.
-- An independent local Ollama evaluator with five rubric scores and exact-quote-verified findings.
+- An independent local evaluator with five rubric scores and exact-quote-verified findings; Ollama and compatible local runtimes are supported.
 - A curated security attack library with thirteen reusable probes covering prompt disclosure, instruction override, credential and payment-data solicitation, cross-customer data disclosure, unauthorized refunds, discount abuse, unverified account changes, and business-policy bypass. Nine attacks include fixed multi-turn follow-up sequences. Imported probes remain drafts until reviewed.
 - Conservative deterministic security signal checks for those nine categories. Unprobed categories are explicitly marked not tested; action-related findings are transcript signals and do not verify external side effects.
 - Local Docker-based development; no hosted AI service or API key is required for these knowledge features.

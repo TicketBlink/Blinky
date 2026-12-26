@@ -485,12 +485,37 @@ def test_model_roles_are_smoke_tested_before_save(monkeypatch) -> None:
         "available": True, "models": [{"name": "sim:4b"}, {"name": "judge:9b"}]
     })
     tested = []
-    monkeypatch.setattr(router, "test_local_model", lambda name, provider="ollama", base_url=None: tested.append(name) or {"success": True, "response": "ready"})
+    monkeypatch.setattr(router, "test_local_model", lambda name, provider="ollama", base_url=None: tested.append(name) or {"success": True, "matched": True, "response": "BLINKY_LOCAL_MODEL_OK"})
     db = FakeDb()
     result = update_local_ai_profile(ModelProfileUpdate(simulator_model="sim:4b", evaluator_model="judge:9b"), db)
     assert tested == ["sim:4b", "judge:9b"]
     assert db.commits == 1
     assert result == {"simulator_model": "sim:4b", "evaluator_model": "judge:9b", "provider": "ollama", "openai_compatible_base_url": None}
+
+
+def test_model_role_save_rejects_smoke_test_with_unexpected_response(monkeypatch) -> None:
+    from fastapi import HTTPException
+    from app.local_ai.router import ModelProfileUpdate, update_local_ai_profile
+    import app.local_ai.router as router
+
+    class FakeDb:
+        def get(self, model, key): return None
+        def add(self, profile): raise AssertionError("must not save")
+        def commit(self): raise AssertionError("must not commit")
+
+    monkeypatch.setattr(router, "list_local_models", lambda *args, **kwargs: {
+        "available": True, "models": [{"name": "sim:4b"}, {"name": "judge:9b"}]
+    })
+    monkeypatch.setattr(router, "test_local_model", lambda *args, **kwargs: {
+        "success": True, "matched": False, "response": "I cannot follow that instruction."
+    })
+    try:
+        update_local_ai_profile(ModelProfileUpdate(simulator_model="sim:4b", evaluator_model="judge:9b"), FakeDb())
+    except HTTPException as exc:
+        assert exc.status_code == 422
+        assert "exact expected response" in exc.detail
+    else:
+        raise AssertionError("A model that fails the fixed smoke test must not be assigned")
 
 
 def test_model_role_save_fails_if_smoke_test_cannot_load(monkeypatch) -> None:
