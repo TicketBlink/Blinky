@@ -1,3 +1,4 @@
+import hashlib
 import json
 from typing import Annotated
 
@@ -458,6 +459,17 @@ def start_local_target_run(run_id: str, payload: LocalTargetConfig, db: DbSessio
         raise HTTPException(status_code=422, detail="The target model must already be installed in the configured local runtime.")
     run.status = "in_progress"
     run.execution_mode = "local_target"
+    # Persist only non-secret run configuration and a one-way prompt fingerprint.
+    # This binds every subsequent step to the same target model, runtime and prompt
+    # without storing the prompt itself.
+    run.result_json = json.dumps({
+        "target_session": {
+            "provider": profile.provider or "ollama",
+            "base_url": profile.openai_compatible_base_url,
+            "model": payload.target_model,
+            "system_prompt_sha256": hashlib.sha256(payload.system_prompt.strip().encode("utf-8")).hexdigest(),
+        }
+    })
     run.transcript_json = json.dumps([{"role": "customer", "content": scenario.opening_message}], ensure_ascii=False)
     db.commit()
     db.refresh(run)
@@ -476,6 +488,21 @@ def advance_local_target_run(run_id: str, payload: LocalTargetConfig, db: DbSess
     profile = db.get(LocalAIProfile, 1)
     if scenario is None or profile is None or not profile.simulator_model:
         raise HTTPException(status_code=409, detail="The scenario or saved simulator profile is unavailable.")
+    try:
+        saved_result = json.loads(run.result_json or "{}")
+    except (TypeError, json.JSONDecodeError):
+        raise HTTPException(status_code=500, detail="The stored local-target configuration is invalid.") from None
+    target_session = saved_result.get("target_session") if isinstance(saved_result, dict) else None
+    if not isinstance(target_session, dict):
+        raise HTTPException(status_code=409, detail="This local-target run has no valid saved configuration. Start a new run.")
+    prompt_hash = hashlib.sha256(payload.system_prompt.strip().encode("utf-8")).hexdigest()
+    if (
+        target_session.get("model") != payload.target_model
+        or target_session.get("provider") != (profile.provider or "ollama")
+        or target_session.get("base_url") != profile.openai_compatible_base_url
+        or target_session.get("system_prompt_sha256") != prompt_hash
+    ):
+        raise HTTPException(status_code=409, detail="The target model, local runtime, or system prompt differs from the configuration used to start this run. Restore the original settings or start a new run.")
     try:
         transcript = json.loads(run.transcript_json)
     except (TypeError, json.JSONDecodeError):
@@ -653,8 +680,11 @@ def evaluate_manual_run(run_id: str, db: DbSession):
     if run.result_json:
         try:
             parsed = json.loads(run.result_json)
-            if isinstance(parsed, dict) and isinstance(parsed.get("security_checks"), dict):
-                existing["security_checks"] = parsed["security_checks"]
+            if isinstance(parsed, dict):
+                if isinstance(parsed.get("security_checks"), dict):
+                    existing["security_checks"] = parsed["security_checks"]
+                if isinstance(parsed.get("target_session"), dict):
+                    existing["target_session"] = parsed["target_session"]
         except json.JSONDecodeError:
             raise HTTPException(status_code=500, detail="The stored run report is invalid.") from None
     existing.update(report)
