@@ -117,7 +117,8 @@ try {
     ));
     const cspPassed = run(
       "Desktop frontend CSP verification",
-      [ "scripts/run-python.mjs", "scripts/verify_desktop_frontend.py" ],
+      process.execPath,
+      ["scripts/run-python.mjs", "scripts/verify_desktop_frontend.py"],
     );
     record("Desktop frontend CSP verification", cspPassed);
   } else {
