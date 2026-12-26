@@ -74,7 +74,7 @@ try {
 
     record("Python syntax validation", pythonRun(
       "Python syntax validation (AST parse; no bytecode files)",
-      ["-c", "import ast,pathlib,sys; files=[p for root in (pathlib.Path('app'),pathlib.Path('migrations'),pathlib.Path('tests')) for p in root.rglob('*.py')]; errors=[]; [(errors.append((str(p),e))) for p in files for e in []];\nfor p in files:\n try: ast.parse(p.read_text(encoding='utf-8'), filename=str(p))\n except (SyntaxError,UnicodeError) as e: errors.append((str(p),e))\nprint(f'Parsed {len(files)} Python files'); [print(f'{p}: {e}',file=sys.stderr) for p,e in errors]; sys.exit(bool(errors))"],
+      ["-c", "import ast,pathlib,sys; files=[p for root in (pathlib.Path('app'),pathlib.Path('migrations'),pathlib.Path('tests')) for p in root.rglob('*.py')]; errors=[];\nfor p in files:\n try: ast.parse(p.read_text(encoding='utf-8'), filename=str(p))\n except (SyntaxError,UnicodeError) as e: errors.append((str(p),e))\nprint(f'Parsed {len(files)} Python files'); [print(f'{p}: {e}',file=sys.stderr) for p,e in errors]; sys.exit(bool(errors))"],
       { cwd: apiDir },
     ));
     record("Backend test suite", pythonRun(
@@ -117,7 +117,7 @@ try {
     ));
     const cspPassed = run(
       "Desktop frontend CSP verification",
-      ...(process.platform === "win32" ? ["py", ["-3", "scripts/verify_desktop_frontend.py"]] : ["python3", ["scripts/verify_desktop_frontend.py"]]),
+      [ "scripts/run-python.mjs", "scripts/verify_desktop_frontend.py" ],
     );
     record("Desktop frontend CSP verification", cspPassed);
   } else {
