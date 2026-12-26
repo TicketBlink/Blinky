@@ -28,7 +28,8 @@ The model files remain managed by the selected runtime. Blinky does not copy, re
 
 ## Endpoints
 
-- `GET /api/v1/local-ai/models?provider=ollama` — Ollama availability and installed-model metadata.\n- `GET /api/v1/local-ai/models?provider=openai_compatible&base_url=http%3A%2F%2Flocalhost%3A1234%2Fv1` — compatible local server model IDs.
+- `GET /api/v1/local-ai/models?provider=ollama` — Ollama availability and installed-model metadata.
+- `GET /api/v1/local-ai/models?provider=openai_compatible&base_url=http%3A%2F%2Flocalhost%3A1234%2Fv1` — compatible local server model IDs.
 - `GET /api/v1/local-ai/recommendations` — conservative simulator/evaluator model suggestions and best-effort free-space check.
 - `GET /api/v1/local-ai/diagnostics` — best-effort Ollama executable detection, server reachability, version, model count, and next-step guidance.
 - `POST /api/v1/local-ai/test` — one fixed smoke-test prompt against an installed model.
