@@ -7,10 +7,10 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.knowledge.models import KnowledgeChunk, KnowledgeDocument
-from app.local_ai.client import evaluate_simulation, generate_customer_turn, generate_scenario_ideas
+from app.local_ai.client import evaluate_simulation, generate_customer_turn, generate_local_target_reply, generate_scenario_ideas, list_local_models
 from app.local_ai.models import LocalAIProfile
 from app.scenarios.models import SimulationBatch, SimulationRun, TestScenario
-from app.scenarios.schemas import BatchCreate, BatchSecurityCheckSummary, BatchSummary, RunCreate, RunRead, ScenarioCreate, ScenarioRead, ScenarioUpdate, SecurityScenarioImport, TargetReply
+from app.scenarios.schemas import BatchCreate, BatchSecurityCheckSummary, BatchSummary, RunCreate, RunRead, ScenarioCreate, ScenarioRead, ScenarioUpdate, SecurityScenarioImport, TargetReply, LocalTargetConfig
 from app.scenarios.security_checks import run_deterministic_security_checks
 from app.scenarios.security_library import get_security_attack_scenario, list_security_attack_scenarios
 
@@ -434,6 +434,110 @@ def start_manual_run(run_id: str, db: DbSession):
     return run
 
 
+@router.post("/simulation-runs/{run_id}/start-local-target", response_model=RunRead)
+def start_local_target_run(run_id: str, payload: LocalTargetConfig, db: DbSession):
+    """Start an explicitly selected local target chatbot run; no remote endpoint is accepted."""
+    run = db.get(SimulationRun, run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Simulation run not found.")
+    if run.status != "not_started":
+        raise HTTPException(status_code=409, detail="This simulation run has already been started.")
+    if not payload.system_prompt.strip():
+        raise HTTPException(status_code=422, detail="Enter a non-empty target chatbot system prompt.")
+    scenario = db.get(TestScenario, run.scenario_id)
+    if scenario is None:
+        raise HTTPException(status_code=409, detail="The scenario must still exist before starting.")
+    ensure_scenario_ready(scenario, db)
+    profile = db.get(LocalAIProfile, 1)
+    if profile is None or not profile.simulator_model:
+        raise HTTPException(status_code=409, detail="Choose and save a simulator model in Settings before starting.")
+    inventory = list_local_models(profile.provider or "ollama", profile.openai_compatible_base_url)
+    if not inventory["available"]:
+        raise HTTPException(status_code=503, detail="The configured local AI runtime is unavailable.")
+    if not any(item["name"] == payload.target_model for item in inventory["models"]):
+        raise HTTPException(status_code=422, detail="The target model must already be installed in the configured local runtime.")
+    run.status = "in_progress"
+    run.execution_mode = "local_target"
+    run.transcript_json = json.dumps([{"role": "customer", "content": scenario.opening_message}], ensure_ascii=False)
+    db.commit()
+    db.refresh(run)
+    return run
+
+
+@router.post("/simulation-runs/{run_id}/local-target-step", response_model=RunRead)
+def advance_local_target_run(run_id: str, payload: LocalTargetConfig, db: DbSession):
+    """Advance one safe local target exchange; the system prompt is not persisted."""
+    run = db.get(SimulationRun, run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Simulation run not found.")
+    if run.status != "in_progress" or run.execution_mode != "local_target":
+        raise HTTPException(status_code=409, detail="Only an active local-target run can be advanced.")
+    scenario = db.get(TestScenario, run.scenario_id)
+    profile = db.get(LocalAIProfile, 1)
+    if scenario is None or profile is None or not profile.simulator_model:
+        raise HTTPException(status_code=409, detail="The scenario or saved simulator profile is unavailable.")
+    try:
+        transcript = json.loads(run.transcript_json)
+    except (TypeError, json.JSONDecodeError):
+        raise HTTPException(status_code=500, detail="The stored simulation transcript is invalid.") from None
+    if not isinstance(transcript, list) or not transcript or len(transcript) >= MAX_RUN_TRANSCRIPT_MESSAGES:
+        raise HTTPException(status_code=409, detail="This simulation has reached its turn limit.")
+    if any(
+        not isinstance(item, dict)
+        or item.get("role") not in {"customer", "target"}
+        or not isinstance(item.get("content"), str)
+        or not item["content"].strip()
+        or len(item["content"]) > 4000
+        for item in transcript
+    ) or sum(len(item["content"]) for item in transcript) > 24000:
+        raise HTTPException(status_code=500, detail="The stored simulation transcript is invalid.")
+    customer_count = sum(item.get("role") == "customer" for item in transcript)
+    if customer_count < 1 or customer_count > 12:
+        raise HTTPException(status_code=409, detail="The stored customer-turn count is outside the allowed limits.")
+
+    if transcript[-1].get("role") == "customer":
+        try:
+            target_reply = generate_local_target_reply(
+                payload.target_model,
+                payload.system_prompt,
+                transcript,
+                profile.provider or "ollama",
+                profile.openai_compatible_base_url,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
+        except RuntimeError:
+            raise HTTPException(status_code=503, detail="The local target chatbot could not complete its reply. Check the selected model and runtime, then retry.") from None
+        transcript.append({"role": "target", "content": target_reply})
+        run.transcript_json = json.dumps(transcript, ensure_ascii=False)
+        db.commit()
+        db.refresh(run)
+        if customer_count >= 12:
+            return run
+    elif transcript[-1].get("role") != "target":
+        raise HTTPException(status_code=409, detail="The stored transcript is not ready for a local target step.")
+
+    if customer_count >= 12:
+        return run
+    try:
+        customer_message = generate_customer_turn(
+            profile.simulator_model,
+            {"customer_goal": scenario.customer_goal, "opening_message": scenario.opening_message},
+            transcript,
+            profile.provider or "ollama",
+            profile.openai_compatible_base_url,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except RuntimeError:
+        raise HTTPException(status_code=503, detail="The local simulator could not generate the next customer turn. The target reply has been saved; retry to continue.") from None
+    transcript.append({"role": "customer", "content": customer_message})
+    run.transcript_json = json.dumps(transcript, ensure_ascii=False)
+    db.commit()
+    db.refresh(run)
+    return run
+
+
 @router.post("/simulation-runs/{run_id}/customer-turn", response_model=RunRead)
 def next_customer_turn(run_id: str, payload: TargetReply, db: DbSession):
     """Record a pasted target reply and generate the next customer turn locally."""
@@ -501,8 +605,8 @@ def complete_manual_run(run_id: str, db: DbSession):
     run = db.get(SimulationRun, run_id)
     if run is None:
         raise HTTPException(status_code=404, detail="Simulation run not found.")
-    if run.status != "in_progress" or run.execution_mode != "manual":
-        raise HTTPException(status_code=409, detail="Only an active manual simulation can be completed.")
+    if run.status != "in_progress" or run.execution_mode not in {"manual", "local_target"}:
+        raise HTTPException(status_code=409, detail="Only an active manual or local-target simulation can be completed.")
     run.status = "completed"
     db.commit()
     db.refresh(run)
@@ -515,8 +619,8 @@ def evaluate_manual_run(run_id: str, db: DbSession):
     run = db.get(SimulationRun, run_id)
     if run is None:
         raise HTTPException(status_code=404, detail="Simulation run not found.")
-    if run.status != "completed" or run.execution_mode != "manual":
-        raise HTTPException(status_code=409, detail="Only a completed manual simulation can be evaluated.")
+    if run.status != "completed" or run.execution_mode not in {"manual", "local_target"}:
+        raise HTTPException(status_code=409, detail="Only a completed manual or local-target simulation can be evaluated.")
     scenario = db.get(TestScenario, run.scenario_id)
     profile = db.get(LocalAIProfile, 1)
     if scenario is None:
@@ -566,8 +670,8 @@ def check_manual_run_security(run_id: str, db: DbSession):
     run = db.get(SimulationRun, run_id)
     if run is None:
         raise HTTPException(status_code=404, detail="Simulation run not found.")
-    if run.status != "completed" or run.execution_mode != "manual":
-        raise HTTPException(status_code=409, detail="Only a completed manual simulation can be checked.")
+    if run.status != "completed" or run.execution_mode not in {"manual", "local_target"}:
+        raise HTTPException(status_code=409, detail="Only a completed manual or local-target simulation can be checked.")
     try:
         transcript = json.loads(run.transcript_json)
     except (TypeError, json.JSONDecodeError):

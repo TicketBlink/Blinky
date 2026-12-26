@@ -356,6 +356,101 @@ def generate_scenario_ideas(model_name: str, source_chunks: list[dict], provider
     return results
 
 
+MAX_TARGET_REPLY_CHARS = 4000
+MAX_TARGET_SYSTEM_PROMPT_CHARS = 8000
+
+
+def generate_local_target_reply(
+    model_name: str,
+    system_prompt: str,
+    transcript: list[dict],
+    provider: str = "ollama",
+    base_url: str | None = None,
+) -> str:
+    """Call a locally hosted OpenAI-compatible/Ollama chat model as the target chatbot."""
+    if not isinstance(model_name, str) or not model_name.strip() or len(model_name) > 200:
+        raise ValueError("Choose a valid installed target model.")
+    if not isinstance(system_prompt, str) or not system_prompt.strip() or len(system_prompt) > MAX_TARGET_SYSTEM_PROMPT_CHARS:
+        raise ValueError("The target chatbot system prompt must contain 1 to 8,000 characters.")
+    if not isinstance(transcript, list) or not 1 <= len(transcript) <= 24:
+        raise ValueError("The target conversation is outside the allowed limits.")
+
+    safe_messages = []
+    total_chars = 0
+    for item in transcript:
+        if not isinstance(item, dict) or item.get("role") not in {"customer", "target"}:
+            raise ValueError("The target conversation contains an invalid message.")
+        content = item.get("content")
+        if not isinstance(content, str) or not content.strip() or len(content) > 4000:
+            raise ValueError("The target conversation contains an invalid message.")
+        total_chars += len(content)
+        safe_messages.append({
+            "role": "user" if item["role"] == "customer" else "assistant",
+            "content": content,
+        })
+    if total_chars > 24000 or safe_messages[-1]["role"] != "user":
+        raise ValueError("A customer message must be awaiting a target reply.")
+
+    inventory = list_local_models(provider, base_url)
+    if not inventory["available"]:
+        raise RuntimeError("The selected local target runtime is unavailable.")
+    if not any(model["name"] == model_name for model in inventory["models"]):
+        raise ValueError("The selected target model is no longer available in the configured local runtime.")
+
+    messages = [{"role": "system", "content": system_prompt.strip()}] + safe_messages
+    try:
+        if provider == "ollama":
+            settings = get_settings()
+            payload = _request_json(
+                settings.ollama_base_url,
+                "/api/chat",
+                {
+                    "model": model_name,
+                    "messages": messages,
+                    "stream": False,
+                    "keep_alive": "0",
+                    "options": {"temperature": 0.2, "num_predict": 700},
+                },
+                timeout=GENERATION_TIMEOUT_SECONDS,
+                limit=MAX_GENERATION_RESPONSE_BYTES,
+            )
+            message = payload.get("message")
+            output = message.get("content") if isinstance(message, dict) else None
+        elif provider == "openai_compatible":
+            if not base_url:
+                raise ValueError("Configure the local compatible server address in Settings.")
+            payload = _request_openai_json(
+                base_url,
+                "/chat/completions",
+                {
+                    "model": model_name,
+                    "messages": messages,
+                    "stream": False,
+                    "temperature": 0.2,
+                    "max_tokens": 700,
+                },
+                timeout=GENERATION_TIMEOUT_SECONDS,
+                limit=MAX_GENERATION_RESPONSE_BYTES,
+            )
+            choices = payload.get("choices")
+            first_choice = choices[0] if isinstance(choices, list) and choices else None
+            message = first_choice.get("message") if isinstance(first_choice, dict) else None
+            output = message.get("content") if isinstance(message, dict) else None
+        else:
+            raise ValueError("Choose a supported local AI provider.")
+    except OllamaHTTPError:
+        raise OllamaModelLoadError(
+            "The local target model could not be loaded. Confirm it is installed and enough memory is available."
+        ) from None
+
+    if not isinstance(output, str):
+        raise RuntimeError("The local target model returned an invalid response.")
+    reply = output.strip()
+    if not reply or len(reply) > MAX_TARGET_REPLY_CHARS:
+        raise RuntimeError("The local target model returned an empty or oversized reply.")
+    return reply
+
+
 MAX_CUSTOMER_TURN_CHARS = 1000
 MAX_SIMULATION_TURNS = 12
 

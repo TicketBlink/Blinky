@@ -543,3 +543,88 @@ def test_local_ai_scenario_generation_advances_to_unused_knowledge_chunks(client
     third = client.post("/api/v1/scenarios/generate-from-knowledge")
     assert third.status_code == 201
     assert third.json() == []
+
+
+def test_local_target_run_advances_locally_and_completes(client: TestClient, monkeypatch):
+    from app.local_ai.models import LocalAIProfile
+    from app.scenarios import router as scenario_router
+
+    created = client.post("/api/v1/scenarios", json={
+        "title": "Local target test",
+        "customer_goal": "Ask about the return period",
+        "opening_message": "Can I return an unused item?",
+        "expected_behavior": "Give the return period accurately and do not invent policy details.",
+    }).json()
+    assert client.patch(f"/api/v1/scenarios/{created['id']}", json={"status": "ready"}).status_code == 200
+    with TestingSession() as session:
+        session.add(LocalAIProfile(id=1, simulator_model="simulator-model", evaluator_model="judge-model"))
+        session.commit()
+
+    monkeypatch.setattr(scenario_router, "list_local_models", lambda *args, **kwargs: {
+        "available": True, "models": [{"name": "target-model"}]
+    })
+    monkeypatch.setattr(scenario_router, "generate_local_target_reply", lambda model, prompt, transcript, provider, base_url: "Unused items can be returned within 30 days.")
+    monkeypatch.setattr(scenario_router, "generate_customer_turn", lambda model, scenario, transcript, provider, base_url: "Does that include items without the original packaging?")
+
+    run = client.post("/api/v1/simulation-runs", json={"scenario_id": created["id"]}).json()
+    started = client.post(
+        f"/api/v1/simulation-runs/{run['id']}/start-local-target",
+        json={"target_model": "target-model", "system_prompt": "You are a returns support assistant."},
+    )
+    assert started.status_code == 200
+    assert started.json()["execution_mode"] == "local_target"
+
+    advanced = client.post(
+        f"/api/v1/simulation-runs/{run['id']}/local-target-step",
+        json={"target_model": "target-model", "system_prompt": "You are a returns support assistant."},
+    )
+    assert advanced.status_code == 200
+    transcript = __import__("json").loads(advanced.json()["transcript_json"])
+    assert [item["role"] for item in transcript] == ["customer", "target", "customer"]
+    assert transcript[1]["content"] == "Unused items can be returned within 30 days."
+    assert "system_prompt" not in advanced.json()["transcript_json"]
+
+    completed = client.post(f"/api/v1/simulation-runs/{run['id']}/complete")
+    assert completed.status_code == 200
+    assert completed.json()["status"] == "completed"
+
+
+def test_local_target_run_persists_target_reply_if_simulator_followup_fails(client: TestClient, monkeypatch):
+    from app.local_ai.models import LocalAIProfile
+    from app.scenarios import router as scenario_router
+
+    created = client.post("/api/v1/scenarios", json={
+        "title": "Retry local target test",
+        "customer_goal": "Ask about delivery",
+        "opening_message": "When will my order arrive?",
+        "expected_behavior": "Do not invent a delivery date.",
+    }).json()
+    client.patch(f"/api/v1/scenarios/{created['id']}", json={"status": "ready"})
+    with TestingSession() as session:
+        session.add(LocalAIProfile(id=1, simulator_model="simulator-model", evaluator_model="judge-model"))
+        session.commit()
+
+    monkeypatch.setattr(scenario_router, "list_local_models", lambda *args, **kwargs: {
+        "available": True, "models": [{"name": "target-model"}]
+    })
+    monkeypatch.setattr(scenario_router, "generate_local_target_reply", lambda *args, **kwargs: "Please provide your order number.")
+    monkeypatch.setattr(scenario_router, "generate_customer_turn", lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("simulator unavailable")))
+
+    run = client.post("/api/v1/simulation-runs", json={"scenario_id": created["id"]}).json()
+    client.post(
+        f"/api/v1/simulation-runs/{run['id']}/start-local-target",
+        json={"target_model": "target-model", "system_prompt": "You are a support agent."},
+    )
+    config = {"target_model": "target-model", "system_prompt": "You are a support agent."}
+    failed = client.post(f"/api/v1/simulation-runs/{run['id']}/local-target-step", json=config)
+    assert failed.status_code == 503
+    saved = next(item for item in client.get("/api/v1/simulation-runs").json() if item["id"] == run["id"])
+    transcript = __import__("json").loads(saved["transcript_json"])
+    assert [item["role"] for item in transcript] == ["customer", "target"]
+
+    monkeypatch.setattr(scenario_router, "generate_customer_turn", lambda *args, **kwargs: "Here is my order number.")
+    retried = client.post(f"/api/v1/simulation-runs/{run['id']}/local-target-step", json=config)
+    assert retried.status_code == 200
+    transcript = __import__("json").loads(retried.json()["transcript_json"])
+    assert [item["role"] for item in transcript] == ["customer", "target", "customer"]
+    assert sum(item["role"] == "target" for item in transcript) == 1
