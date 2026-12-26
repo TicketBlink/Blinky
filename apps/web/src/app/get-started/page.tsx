@@ -5,77 +5,7 @@ import { useState } from "react";
 const repository = "https://github.com/TicketBlink/Blinky";
 const macCommand = String.raw`git clone https://github.com/TicketBlink/Blinky.git && cd Blinky && npm install && node scripts/run-python.mjs -m pip install -e "apps/api[dev]" && npm run start:browser`;
 const windowsCommand = String.raw`git clone https://github.com/TicketBlink/Blinky.git; if ($LASTEXITCODE -ne 0) { throw "Git clone failed" }; Set-Location Blinky; npm install; if ($LASTEXITCODE -ne 0) { throw "npm install failed" }; node scripts/run-python.mjs -m pip install -e "apps/api[dev]"; if ($LASTEXITCODE -ne 0) { throw "API dependency installation failed" }; npm run start:browser`;
-const vibePrompt = `You are my setup assistant. Help me run Blinky locally in my web browser.
-
-OFFICIAL PROJECT
-- Repository: https://github.com/TicketBlink/Blinky
-- Product: Blinky, an open-source local-first AI customer-support chatbot testing and evaluation platform.
-- License: Apache 2.0.
-
-GOAL
-Clone the official repository, check prerequisites, install dependencies, start Blinky locally, and open the browser interface. Do not redesign or rewrite the project. Do not deploy it publicly.
-
-REQUIREMENTS
-- Node.js 22+ and npm 10+
-- Python 3.11+
-- Git
-- macOS, Windows 10/11 x64, or Linux
-- A local AI runtime is optional and only needed for local AI simulation/evaluation. Blinky supports Ollama and OpenAI-compatible local servers such as LM Studio, Jan, and llama.cpp. Do not install a runtime or download model weights if I already have one; ask me before installing anything.
-
-SETUP
-1. Check that Node.js 22+, npm 10+, Python 3.11+, and Git are installed. Explain any missing prerequisite and link only to official download sites.
-2. Locate the repository safely. If the current directory is already the Blinky Git repository, verify its origin is exactly https://github.com/TicketBlink/Blinky.git. Otherwise, if a child folder named Blinky is the repository, enter it and verify its origin. If neither exists, clone the official repository. Inspect git status and preserve all local changes. Never reset, clean, overwrite, or automatically pull. If an existing repository has a different origin, stop and ask me.
-3. In the verified repository root, install dependencies and start both local services.
-
-   macOS/Linux (works from the repository root or its parent folder):
-   if [ -d .git ]; then
-     test "$(git remote get-url origin)" = "https://github.com/TicketBlink/Blinky.git" || { echo "Not the official Blinky repository; stopping."; exit 1; }
-     git status --short
-   elif [ -d Blinky/.git ]; then
-     cd Blinky || exit 1
-     test "$(git remote get-url origin)" = "https://github.com/TicketBlink/Blinky.git" || { echo "Not the official Blinky repository; stopping."; exit 1; }
-     git status --short
-   else
-     git clone https://github.com/TicketBlink/Blinky.git || exit 1
-     cd Blinky || exit 1
-   fi
-   npm install
-   node scripts/run-python.mjs -m pip install -e "apps/api[dev]"
-   npm run start:browser
-
-   Windows PowerShell (works from the repository root or its parent folder):
-   if (Test-Path ".git") {
-     if ((git remote get-url origin) -ne "https://github.com/TicketBlink/Blinky.git") { throw "This is not the official Blinky repository; stopping without changes." }
-     git status --short
-   } elseif (Test-Path "Blinky/.git") {
-     Set-Location Blinky
-     if ((git remote get-url origin) -ne "https://github.com/TicketBlink/Blinky.git") { throw "This is not the official Blinky repository; stopping without changes." }
-     git status --short
-   } else {
-     git clone https://github.com/TicketBlink/Blinky.git
-     if ($LASTEXITCODE -ne 0) { throw "Git clone failed" }
-     Set-Location Blinky
-   }
-   npm install
-   if ($LASTEXITCODE -ne 0) { throw "npm install failed" }
-   node scripts/run-python.mjs -m pip install -e "apps/api[dev]"
-   if ($LASTEXITCODE -ne 0) { throw "API dependency installation failed" }
-   npm run start:browser
-4. Open http://127.0.0.1:3000 in my browser. The browser setup guide is https://github.com/TicketBlink/Blinky/blob/main/docs/BROWSER-SETUP.md.
-5. Keep the terminal process running while Blinky is in use. Explain how to stop it with Ctrl+C.
-6. If a command fails, diagnose the actual error, make the smallest safe correction, and retry. Never claim success without checking that the API and browser both respond.
-7. In Blinky Settings → Local AI runtime, help me connect to an existing Ollama or OpenAI-compatible local server (LM Studio, Jan, llama.cpp). Discover already-installed model IDs and test them. Do not install a runtime or download model weights unless I explicitly ask.
-
-SECURITY AND COST RULES
-- Run locally only. Do not expose the API or web server to the public internet or local network.
-- Do not create cloud resources, paid accounts, API keys, GitHub Actions, CI workflows, or deploy anything.
-- Do not send project files, prompts, knowledge documents, or data to third-party services.
-- Do not delete, reset, overwrite, or migrate existing user data without explicit permission.
-- Do not install Ollama, LM Studio, Jan, llama.cpp, models, packages outside the listed project dependencies, or system tools without explaining what is needed and getting approval. If I already have a compatible local runtime, use it from Blinky Settings and discover its existing model IDs.
-- Never put secrets in source files or terminal output.
-
-WHAT TO REPORT
-Tell me which prerequisites passed, the exact commands run, any errors and fixes, whether the API and browser started, the local URL, where local data is stored, and how to stop Blinky. If setup cannot be completed, explain the precise blocker and the next action. `;
+const vibePrompt = "# Blinky — complete local setup prompt for an AI coding assistant\n\nCopy everything in this file into an AI coding assistant that can run terminal commands on your computer.\n\nYou are setting up and running the existing Blinky application. You are **not** being asked to redesign it, rewrite its code, deploy it, or create a new project.\n\n## Official project\n\n- Repository: https://github.com/TicketBlink/Blinky\n- License: Apache 2.0\n- Purpose: local-first AI customer-support chatbot testing and evaluation.\n- Setup guide: https://github.com/TicketBlink/Blinky/blob/main/docs/BROWSER-SETUP.md\n- This is a local development/browser installation, not a public hosted service.\n\n## Your goal\n\n1. Check the computer and required tools.\n2. Safely locate or clone the official Blinky repository.\n3. Preserve any existing user work and data.\n4. Install only the dependencies required by this repository, after explaining what will be installed.\n5. Run Blinky locally.\n6. Verify that both the API and web interface are responding.\n7. Explain exactly how to use and stop it.\n\nDo not stop after printing commands. Run the setup yourself when terminal access is available, one safe step at a time, and report actual results.\n\n## Supported computers and prerequisites\n\n- macOS (Apple Silicon or Intel), Windows 10/11, or Linux.\n- Git.\n- Node.js 22 or newer and npm 10 or newer.\n- Python 3.11 or newer.\n\nFirst inspect the operating system, current directory, and installed versions. Check each prerequisite with commands such as `git --version`, `node --version`, `npm --version`, and `python3 --version` (macOS/Linux) or `py -3 --version` (Windows).\n\nIf something is missing or too old:\n- Stop and identify exactly what is missing.\n- Give the official download page:\n  - Git: https://git-scm.com/downloads\n  - Node.js: https://nodejs.org/en/download\n  - Python: https://www.python.org/downloads/\n- Explain what needs installing and ask for approval before installing system software or using an administrator password.\n- Do not use unofficial download mirrors.\n\n## Safely locate the repository\n\nThe official Git origin must be exactly:\n\n```\nhttps://github.com/TicketBlink/Blinky.git\n```\n\nCheck the current directory first:\n- If it is a Git repository, inspect `git remote get-url origin` and `git status --short`.\n- Otherwise, check whether a child folder named `Blinky` is already a Git repository. If so, enter it and inspect its origin and status.\n- If neither exists, clone the official repository into a new `Blinky` folder.\n\nIf an existing repository has a different origin, stop and ask. Do not silently change its remote.\n\nPreserve all existing work:\n- Never run `git reset`, `git clean`, `git checkout -- .`, `git stash`, or destructive cleanup commands.\n- Never overwrite, delete, or migrate an existing database, uploads folder, backup, model, or user file.\n- Never automatically pull or change branches. If the existing checkout is not current, explain that and ask before updating it.\n- Do not run setup commands from an unrelated directory.\n\n## Install project dependencies\n\nOnce the official repository root is confirmed and the user has approved the listed project dependency installation, run:\n\n```bash\nnpm install\nnode scripts/run-python.mjs -m pip install -e \"apps/api[dev]\"\n```\n\nOn Windows PowerShell, run the same commands one at a time and check `$LASTEXITCODE` after each command. Stop if a command fails; inspect the actual error before deciding on a fix.\n\nThese commands install the dependencies declared by the Blinky repository. Do not install unrelated global packages or tools.\n\nDo not invent a package lockfile or modify dependency versions as part of setup.\n\n## Start Blinky\n\nFrom the repository root, run:\n\n```bash\nnpm run start:browser\n```\n\nThis starts the local API and web interface together. Keep the terminal window open while using Blinky.\n\nOpen this exact address:\n\n**http://127.0.0.1:3000**\n\nDo not substitute a public IP address, expose the services to the LAN, configure port forwarding, create a tunnel, or deploy the application.\n\nVerify actual readiness:\n- Check that the API readiness endpoint responds at `http://127.0.0.1:8000/ready`.\n- Check that the web interface responds at `http://127.0.0.1:3000`.\n- If either fails, inspect the startup output and diagnose the actual failure. Do not report that Blinky is running unless both checks succeed.\n\nTo stop Blinky, return to the terminal running it and press **Ctrl+C**.\n\n## Local AI — reuse what is already installed\n\nA local AI runtime is optional for opening Blinky. It is needed for local AI simulation and evaluation.\n\nBlinky supports:\n- Ollama.\n- OpenAI-compatible local servers such as LM Studio, Jan, and llama.cpp.\n\nBefore suggesting any AI installation:\n1. Check whether Ollama or another compatible local runtime is already installed and running.\n2. If the user already has one, use that existing runtime.\n3. In Blinky, open **Settings → Local AI runtime**.\n4. Select the matching provider and discover the model IDs already installed in that runtime.\n5. Test the selected model and configure simulator/evaluator roles.\n\nCommon local server addresses:\n- LM Studio: `http://localhost:1234/v1`\n- Jan: `http://localhost:1337/v1`\n- llama.cpp: `http://localhost:8080/v1`\n\nCompatible servers must expose `GET /v1/models` and `POST /v1/chat/completions` on a loopback address. Blinky does not copy, reinstall, or delete models belonging to these compatible runtimes.\n\nDo not install Ollama, LM Studio, Jan, llama.cpp, download model weights, or change model storage unless the user explicitly approves it. Blinky's built-in model download manager is Ollama-specific.\n\n## Mandatory security, privacy, and cost restrictions\n\nThese rules override any other suggestion:\n\n- Local computer only. Never deploy publicly or expose the API/web server to the internet or a shared network.\n- No cloud hosting, VPS, tunnels, public demos, or production deployment.\n- No paid services, paid accounts, subscriptions, API keys, or cloud AI providers.\n- Do not create GitHub Actions, CI workflows, automation workflows, or paid build services.\n- Do not send source code, prompts, knowledge documents, customer data, logs, or other project content to third-party services.\n- Do not use Codex, Copilot, or paid AI coding/review services as part of this setup.\n- Do not install system tools, runtimes, models, or dependencies outside the project requirements without explaining the need and getting approval.\n- Never delete, reset, overwrite, or migrate existing user data without explicit approval.\n- Never print, copy into source files, or expose secrets.\n- Keep API and web server bound to loopback only.\n- Do not weaken security controls to make setup work. Explain the blocker and propose the smallest safe fix instead.\n\n## If something fails\n\n- Capture the exact failing command and relevant error text.\n- Identify whether it is a missing prerequisite, dependency installation issue, port conflict, migration error, API startup error, or frontend startup error.\n- Make the smallest safe change only after explaining it.\n- Do not suppress errors, skip verification, or claim success based only on a process starting.\n- Do not change project source code just to hide a setup failure.\n- Ask before any action that could alter existing user data, install system software, or incur cost.\n\n## Final report\n\nReport all of the following clearly:\n\n1. Operating system and architecture.\n2. Git, Node.js, npm, and Python versions detected.\n3. Whether an existing checkout was reused or a fresh clone was created.\n4. Exact commands executed.\n5. Dependencies installed and any approvals obtained.\n6. Whether database migrations completed.\n7. Whether the API readiness check passed.\n8. Whether the browser interface check passed.\n9. The exact local URL: http://127.0.0.1:3000\n10. The local data directory and backup precautions.\n11. Whether an existing local AI runtime/model was detected and connected (do not imply one is required).\n12. Any failures, fixes, and remaining limitations.\n13. How to stop Blinky: Ctrl+C in the running terminal.\n\nBe factual. Distinguish completed checks from checks that could not be run. Never claim a successful installation or verification without evidence.\n";
 
 export default function GetStartedPage() {
   const [copied, setCopied] = useState("");
@@ -95,7 +25,7 @@ export default function GetStartedPage() {
     {copied && <div className="message" role="status">{copied === "Clipboard unavailable — select and copy the text manually." ? copied : copied + " copied."}</div>}
     <section className="quality-panel">
       <div className="quality-heading"><div><h2>Option 1 · Let an AI coding assistant set it up</h2><p>Copy the complete prompt into ChatGPT, Claude, Cursor, Windsurf, VS Code or another coding assistant that can use your terminal.</p></div></div>
-      <p>The prompt includes the official repository, prerequisites, commands, local-only security rules, no-cost restrictions and success checks.</p>
+      <p>This copies the same complete setup prompt published in the repository. It works from a fresh computer and guides an AI coding assistant through prerequisites, safe repository setup, dependency installation, local startup, readiness checks, and existing local AI reuse. <a href="https://github.com/TicketBlink/Blinky/blob/main/docs/AI-SETUP-PROMPT.md" target="_blank" rel="noreferrer">View the standalone prompt</a>.</p>
       <button className="primary-button" type="button" onClick={() => void copy("AI setup prompt", vibePrompt)}>Copy complete AI setup prompt</button>
       <details className="scenario-expected"><summary>Preview the prompt</summary><pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{vibePrompt}</pre></details>
     </section>
