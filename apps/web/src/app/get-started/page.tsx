@@ -3,7 +3,8 @@
 import { useState } from "react";
 
 const repository = "https://github.com/TicketBlink/Blinky";
-const oneCommand = "git clone https://github.com/TicketBlink/Blinky.git && cd Blinky && npm install && node scripts/run-python.mjs -m pip install -e \"apps/api[dev]\" && npm run start:browser";
+const macCommand = String.raw\`git clone https://github.com/TicketBlink/Blinky.git && cd Blinky && npm install && node scripts/run-python.mjs -m pip install -e "apps/api[dev]" && npm run start:browser\`;
+const windowsCommand = String.raw\`git clone https://github.com/TicketBlink/Blinky.git; if ($LASTEXITCODE -ne 0) { throw "Git clone failed" }; Set-Location Blinky; npm install; if ($LASTEXITCODE -ne 0) { throw "npm install failed" }; node scripts/run-python.mjs -m pip install -e "apps/api[dev]"; if ($LASTEXITCODE -ne 0) { throw "API dependency installation failed" }; npm run start:browser\`;
 const vibePrompt = `You are my setup assistant. Help me run Blinky locally in my web browser.
 
 OFFICIAL PROJECT
@@ -68,8 +69,11 @@ export default function GetStartedPage() {
     <section className="quality-panel">
       <div className="quality-heading"><div><h2>Option 2 · One command</h2><p>For computers that already have Git, Node.js 22+ and Python 3.11+ installed.</p></div></div>
       <p>Open Terminal on macOS/Linux or PowerShell on Windows, then use the matching command below:</p>
-      <pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{oneCommand}</pre>
-      <button className="primary-button" type="button" onClick={() => void copy("All-in-one command", oneCommand)}>Copy all commands</button>
+      <pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{macCommand}</pre>
+      <button className="primary-button" type="button" onClick={() => void copy("macOS/Linux commands", macCommand)}>Copy macOS/Linux commands</button>
+      <p><b>Windows PowerShell:</b></p>
+      <pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{windowsCommand}</pre>
+      <button className="upload-button" type="button" onClick={() => void copy("Windows PowerShell commands", windowsCommand)}>Copy Windows commands</button>
       <p>When startup completes, open <a href="http://127.0.0.1:3000" target="_blank" rel="noreferrer">http://127.0.0.1:3000</a>. Keep the terminal open. Press Ctrl+C to stop Blinky.</p>
       <p className="knowledge-footnote">The command is for a fresh checkout. If you already have a Blinky folder with changes, use the step-by-step method instead so your work is not overwritten.</p>
     </section>
