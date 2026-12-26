@@ -147,3 +147,8 @@ The API and workspace are still early local-development software. Authentication
 ## Downloads and installation
 
 Blinky desktop installers are not yet published. See [Downloads and installation](docs/DOWNLOADS-AND-INSTALLATION.md) for current availability and instructions to run the local browser version from source. Official installer links will be added after native macOS and Windows builds are validated.
+
+
+## Run Blinky locally
+
+Use the in-app [Get started guide](/get-started) or read [Browser setup](docs/BROWSER-SETUP.md) for a copyable AI-coding-assistant prompt, one-command setup, step-by-step instructions, and guidance for reusing existing local Ollama models.
