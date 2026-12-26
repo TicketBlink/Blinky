@@ -283,16 +283,19 @@ def apply_pending_restore(
         validate_backup_archive(pending_archive, staging)
 
         if database_path.exists() and uploads_directory.is_dir():
-            try:
-                with closing(sqlite3.connect(database_path.as_uri() + "?mode=ro", uri=True)) as current:
-                    tables = {
-                        row[0]
-                        for row in current.execute(
-                            "SELECT name FROM sqlite_master WHERE type='table'"
-                        ).fetchall()
-                    }
-                if "knowledge_documents" in tables:
-                    safety_backup = Path(temporary_directory) / "pre-restore-backup.zip"
+            with closing(sqlite3.connect(database_path.as_uri() + "?mode=ro", uri=True)) as current:
+                tables = {
+                    row[0]
+                    for row in current.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table'"
+                    ).fetchall()
+                }
+            if "knowledge_documents" in tables:
+                # Existing Blinky data must have a recoverable checkpoint before
+                # any destructive replacement. If it is incomplete or cannot be
+                # archived, stop and leave the current files and pending restore intact.
+                safety_backup = Path(temporary_directory) / "pre-restore-backup.zip"
+                try:
                     create_backup_archive(database_path, uploads_directory, safety_backup)
                     # Never overwrite an earlier recovery point. Publish this safety
                     # backup atomically with a unique UTC timestamp and a no-clobber
@@ -305,10 +308,11 @@ def apply_pending_restore(
                     recovery_path = app_data / recovery_name
                     os.link(safety_backup, recovery_path)
                     safety_backup_created = True
-            except (sqlite3.Error, BackupError):
-                # The user explicitly requested recovery from a validated archive.
-                # If existing data is already incomplete, proceed without a safety ZIP.
-                safety_backup_created = False
+                except (sqlite3.Error, BackupError, OSError):
+                    raise BackupError(
+                        "A safety backup of the current data could not be created. "
+                        "Restore was cancelled; the existing data and pending backup were kept."
+                    ) from None
 
         old_database = Path(temporary_directory) / "previous.sqlite3"
         old_uploads = Path(temporary_directory) / "previous-uploads"

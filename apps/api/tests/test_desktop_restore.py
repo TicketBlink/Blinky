@@ -242,3 +242,38 @@ def test_restore_does_not_leave_old_sqlite_sidecars_attached_to_new_database(
     assert not stale_wal.exists()
     assert database.is_file()
     assert (uploads / incoming_name).read_bytes() == b"restored"
+
+
+
+def test_restore_aborts_without_replacing_data_when_safety_backup_fails(
+    monkeypatch, tmp_path: Path
+) -> None:
+    import app.desktop_backup as backup_module
+
+    database = tmp_path / "blinky.sqlite3"
+    uploads = tmp_path / "uploads"
+    uploads.mkdir()
+    current_name = "4" * 32 + ".txt"
+    current_content = b"keep existing customer knowledge"
+    (uploads / current_name).write_bytes(current_content)
+    _database(database, current_name)
+    original_database = database.read_bytes()
+
+    incoming_name = "5" * 32 + ".pdf"
+    incoming = _make_backup(tmp_path / "incoming-no-safety", incoming_name, b"%PDF-1.7\\nnew")
+    pending = tmp_path / "pending_restore.zip"
+    pending.write_bytes(incoming.read_bytes())
+
+    def fail_safety_backup(*args, **kwargs):
+        raise BackupError("simulated inability to create recovery point")
+
+    monkeypatch.setattr(backup_module, "create_backup_archive", fail_safety_backup)
+
+    with pytest.raises(BackupError, match="safety backup.*cancelled"):
+        apply_pending_restore(database, uploads, pending)
+
+    assert database.read_bytes() == original_database
+    assert (uploads / current_name).read_bytes() == current_content
+    assert not (uploads / incoming_name).exists()
+    assert pending.is_file()
+    assert list(tmp_path.glob("pre-restore-backup-*.zip")) == []
