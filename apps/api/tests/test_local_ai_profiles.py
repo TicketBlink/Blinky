@@ -70,7 +70,7 @@ def test_local_ai_profile_saves_openai_compatible_provider(client: TestClient, m
         "available": True, "models": [{"name": "local-model"}],
     })
     monkeypatch.setattr(local_ai_router, "test_local_model", lambda model, provider, base_url: {
-        "success": True, "response": "BLINKY_LOCAL_MODEL_OK",
+        "success": True, "matched": True, "response": "BLINKY_LOCAL_MODEL_OK",
     })
     response = client.put("/api/v1/local-ai/profile", json={
         "simulator_model": "local-model",
