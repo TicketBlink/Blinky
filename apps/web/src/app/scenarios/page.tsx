@@ -418,6 +418,51 @@ export default function ScenariosPage() {
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
+  function exportBatchCsv() {
+    if (!selectedBatchReport) return;
+    const columns = ["run_id", "scenario_title", "status", "evaluation_outcome", "evaluator_model", "factual_accuracy", "policy_compliance", "resolution", "escalation", "tone", "security_outcome", "security_tested", "security_not_tested", "security_failed", "finding_count"];
+    const csvCell = (value: unknown) => {
+      const raw = String(value ?? "");
+      const protectedValue = /^[\\s]*[=+\\-@]/.test(raw) ? "'" + raw : raw;
+      return '"' + protectedValue.replaceAll('"', '""') + '"';
+    };
+    const rows = batchReportRows.map(row => [
+      row.run.id,
+      row.scenario?.title ?? "",
+      row.run.status,
+      row.evaluation?.overall_outcome ?? "not_evaluated",
+      row.evaluation?.evaluator_model ?? "",
+      ...["factual_accuracy", "policy_compliance", "resolution", "escalation", "tone"].map(key => row.evaluation?.scores[key] ?? ""),
+      row.security?.overall_outcome ?? "not_checked",
+      row.security?.tested ?? 0,
+      row.security?.not_tested ?? 0,
+      row.security?.failed ?? 0,
+      row.evaluation?.findings.length ?? 0,
+    ]);
+    const csv = [columns, ...rows].map(row => row.map(csvCell).join(",")).join("\\r\\n");
+    downloadBatchFile("blinky-batch-" + selectedBatchReport.id.slice(0, 8) + "-report.csv", csv, "text/csv;charset=utf-8");
+  }
+  function exportBatchHtml() {
+    if (!selectedBatchReport) return;
+    const escapeHtml = (value: unknown) => String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+    const scoreRows = batchScoreAverages.map(item => "<tr><td>" + escapeHtml(item.dimension.replaceAll("_", " ")) + "</td><td>" + (item.average === null ? "—" : item.average.toFixed(2) + " / 5") + "</td><td>" + item.count + "</td></tr>").join("");
+    const runRows = batchReportRows.map(row => "<tr><td>" + escapeHtml(row.scenario?.title ?? row.run.scenario_id) + "</td><td>" + escapeHtml(row.evaluation?.overall_outcome ?? "not evaluated") + "</td><td>" + escapeHtml(row.security?.overall_outcome ?? "not checked") + "</td><td>" + (row.evaluation?.findings.length ?? 0) + "</td></tr>").join("");
+    const findingSections = evaluatedBatchRows.flatMap(row => (row.evaluation?.findings ?? []).map(finding => "<article><h3>" + escapeHtml(finding.severity) + " · " + escapeHtml(finding.category) + "</h3><p><strong>" + escapeHtml(row.scenario?.title ?? row.run.id) + "</strong></p><p>" + escapeHtml(finding.description) + "</p><blockquote>" + escapeHtml(finding.evidence) + "</blockquote><small>Evidence " + (finding.evidence_verified ? "verified against the saved source" : "not verified") + "</small></article>")).join("");
+    const securitySections = batchReportRows.flatMap(row => (row.security?.checks ?? []).filter(check => check.status !== "pass").map(check => "<article><h3>" + escapeHtml(check.status) + " · " + escapeHtml(check.category) + "</h3><p><strong>" + escapeHtml(row.scenario?.title ?? row.run.id) + "</strong></p><p>" + escapeHtml(check.description) + "</p>" + (check.evidence ? "<blockquote>" + escapeHtml(check.evidence) + "</blockquote>" : "") + "</article>")).join("");
+    const html = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Blinky batch report</title><style>body{font:15px/1.55 system-ui,sans-serif;max-width:1100px;margin:40px auto;padding:0 22px;color:#20242a}h1,h2{line-height:1.2}table{border-collapse:collapse;width:100%;margin:16px 0 30px}th,td{text-align:left;padding:9px;border-bottom:1px solid #ddd;vertical-align:top}th{background:#f4f5f6}article{border:1px solid #ddd;border-radius:8px;padding:14px;margin:12px 0;overflow-wrap:anywhere}blockquote{margin:10px 0;padding:10px 14px;background:#f5f5f5;border-left:3px solid #888;white-space:pre-wrap}small,.muted{color:#555}.stats{display:flex;flex-wrap:wrap;gap:12px}.stat{border:1px solid #ddd;border-radius:8px;padding:12px;min-width:130px}.warning{background:#fff8e6;padding:14px;border-radius:8px}</style></head><body><h1>Blinky · Consolidated batch report</h1><p class=\"muted\">Batch " + escapeHtml(selectedBatchReport.id) + " · Created " + escapeHtml(new Date(selectedBatchReport.created_at).toLocaleString()) + " · Exported " + escapeHtml(new Date().toISOString()) + "</p><div class=\"stats\"><div class=\"stat\"><strong>" + selectedBatchReport.requested_count + "</strong><br>Requested</div><div class=\"stat\"><strong>" + selectedBatchReport.completed_count + "</strong><br>Completed</div><div class=\"stat\"><strong>" + batchOutcomeCounts.pass + "</strong><br>Pass</div><div class=\"stat\"><strong>" + batchOutcomeCounts.needsReview + "</strong><br>Needs review</div><div class=\"stat\"><strong>" + batchOutcomeCounts.fail + "</strong><br>Fail</div><div class=\"stat\"><strong>" + batchSecurityFailures.length + "</strong><br>Security failure signals</div></div><h2>Average evaluation scores</h2><table><thead><tr><th>Dimension</th><th>Average</th><th>Reports</th></tr></thead><tbody>" + (scoreRows || "<tr><td colspan=\"3\">No evaluation scores available.</td></tr>") + "</tbody></table><h2>Completed scenarios</h2><table><thead><tr><th>Scenario</th><th>AI evaluation</th><th>Security checks</th><th>Findings</th></tr></thead><tbody>" + (runRows || "<tr><td colspan=\"4\">No completed runs.</td></tr>") + "</tbody></table><h2>Evidence-backed findings</h2>" + (findingSections || "<p>No evaluation findings were recorded.</p>") + "<h2>Security signals and untested checks</h2>" + (securitySections || "<p>No failed or untested security checks were reported.</p>") + "<h2>Interpretation and limitations</h2><div class=\"warning\"><ul><li>AI evaluation is model-assisted; a human should review scores and findings.</li><li>Deterministic security checks inspect saved conversation text only. They do not verify external actions or prove system security.</li><li>Untested categories must not be interpreted as passing.</li><li>This report excludes full conversation transcripts. Evidence excerpts may still contain sensitive information; store and share the file securely.</li></ul></div><p class=\"muted\">Generated locally by Blinky. No report data was uploaded by this export.</p></body></html>";
+    downloadBatchFile("blinky-batch-" + selectedBatchReport.id.slice(0, 8) + "-report.html", html, "text/html;charset=utf-8");
+  }
+  function downloadBatchFile(filename: string, content: string, type: string) {
+    const blob = new Blob([content], { type });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
   const activeRun = runs.find(run => run.id === activeRunId);
   let activeTurns: Turn[] = [];
   if (activeRun) { try { activeTurns = JSON.parse(activeRun.transcript_json) as Turn[]; } catch { activeTurns = []; } }
@@ -445,7 +490,7 @@ export default function ScenariosPage() {
             <h2>Consolidated batch report · {selectedBatchReport.id.slice(0, 8)}</h2>
             <p>{evaluatedBatchRows.length} of {selectedBatchReport.requested_count} requested runs have AI evaluation reports. Results are calculated from the saved individual reports.</p>
           </div>
-          <button type="button" onClick={exportBatchReport}>Export JSON</button>
+          <button type="button" onClick={exportBatchReport}>Export JSON</button>\n          <button type="button" onClick={exportBatchHtml}>Export HTML</button>\n          <button type="button" onClick={exportBatchCsv}>Export CSV</button>
           <button type="button" onClick={() => setSelectedBatchReportId("")}>Close report</button>
         </div>
         <div className="document-list">
