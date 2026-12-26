@@ -162,7 +162,9 @@ def _generate_text(provider: str, model_name: str, prompt: str, *, base_url: str
             limit=MAX_GENERATION_RESPONSE_BYTES,
         )
         choices = payload.get("choices")
-        output = choices[0].get("message", {}).get("content") if isinstance(choices, list) and choices and isinstance(choices[0], dict) else None
+        first_choice = choices[0] if isinstance(choices, list) and choices else None
+        message = first_choice.get("message") if isinstance(first_choice, dict) else None
+        output = message.get("content") if isinstance(message, dict) else None
     else:
         raise ValueError("Choose a supported local AI provider.")
     if not isinstance(output, str):
