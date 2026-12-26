@@ -461,7 +461,7 @@ def test_delete_local_model_verifies_inventory_and_uses_local_delete_api(monkeyp
             calls.append((request, timeout))
             return Response()
     monkeypatch.setattr(client, "get_settings", lambda: type("Settings", (), {"ollama_base_url": "http://localhost:11434"})())
-    monkeypatch.setattr(client, "list_local_models", lambda: inventories.pop(0))
+    monkeypatch.setattr(client, "list_local_models", lambda *args, **kwargs: inventories.pop(0))
     monkeypatch.setattr(client, "build_opener", lambda *args, **kwargs: Opener())
     result = client.delete_local_model("qwen3.5:4b")
     assert result["success"] is True
@@ -490,7 +490,7 @@ def test_model_roles_are_smoke_tested_before_save(monkeypatch) -> None:
     result = update_local_ai_profile(ModelProfileUpdate(simulator_model="sim:4b", evaluator_model="judge:9b"), db)
     assert tested == ["sim:4b", "judge:9b"]
     assert db.commits == 1
-    assert result == {"simulator_model": "sim:4b", "evaluator_model": "judge:9b"}
+    assert result == {"simulator_model": "sim:4b", "evaluator_model": "judge:9b", "provider": "ollama", "openai_compatible_base_url": None}
 
 
 def test_model_role_save_fails_if_smoke_test_cannot_load(monkeypatch) -> None:
