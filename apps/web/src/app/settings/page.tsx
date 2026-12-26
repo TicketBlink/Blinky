@@ -50,8 +50,12 @@ export default function SettingsPage() {
       const models = await modelsResponse.json() as RuntimeResult;
       const runtimeDiagnostics = await diagnosticsResponse.json() as RuntimeDiagnostics;
       setDiagnostics(runtimeDiagnostics);
+      const selectionChanged = (profile.provider ?? "ollama") !== selectedProvider
+        || (profile.openai_compatible_base_url ?? null) !== (selectedProvider === "openai_compatible" ? selectedBaseUrl : null);
       setProvider(selectedProvider); setCompatibleBaseUrl(selectedBaseUrl);
-      setResult(models); setSimulatorModel(profile.simulator_model ?? ""); setEvaluatorModel(profile.evaluator_model ?? "");
+      setResult(models);
+      setSimulatorModel(selectionChanged ? "" : (profile.simulator_model ?? ""));
+      setEvaluatorModel(selectionChanged ? "" : (profile.evaluator_model ?? ""));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not check the local AI runtime.");
     } finally { setBusy(false); }
