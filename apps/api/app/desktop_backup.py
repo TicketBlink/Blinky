@@ -277,8 +277,10 @@ def apply_pending_restore(
         raise BackupError("The desktop knowledge path is not a directory.")
 
     safety_backup_created = False
-    with tempfile.TemporaryDirectory(prefix=".blinky-restore-", dir=app_data) as temporary_directory:
-        staging = Path(temporary_directory) / "staging"
+    temporary_directory = Path(tempfile.mkdtemp(prefix=".blinky-restore-", dir=app_data))
+    preserve_recovery_directory = False
+    try:
+        staging = temporary_directory / "staging"
         staging.mkdir(mode=0o700)
         validate_backup_archive(pending_archive, staging)
 
@@ -294,12 +296,9 @@ def apply_pending_restore(
                 # Existing Blinky data must have a recoverable checkpoint before
                 # any destructive replacement. If it is incomplete or cannot be
                 # archived, stop and leave the current files and pending restore intact.
-                safety_backup = Path(temporary_directory) / "pre-restore-backup.zip"
+                safety_backup = temporary_directory / "pre-restore-backup.zip"
                 try:
                     create_backup_archive(database_path, uploads_directory, safety_backup)
-                    # Never overwrite an earlier recovery point. Publish this safety
-                    # backup atomically with a unique UTC timestamp and a no-clobber
-                    # hard link; the temporary source is on the same app-data volume.
                     recovery_name = (
                         "pre-restore-backup-"
                         + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
@@ -314,8 +313,8 @@ def apply_pending_restore(
                         "Restore was cancelled; the existing data and pending backup were kept."
                     ) from None
 
-        old_database = Path(temporary_directory) / "previous.sqlite3"
-        old_uploads = Path(temporary_directory) / "previous-uploads"
+        old_database = temporary_directory / "previous.sqlite3"
+        old_uploads = temporary_directory / "previous-uploads"
         moved_database = False
         moved_uploads = False
         installed_database = False
@@ -330,7 +329,9 @@ def apply_pending_restore(
                 moved_uploads = True
             for sidecar in sidecar_paths:
                 if sidecar.exists():
-                    previous_sidecar = Path(temporary_directory) / f"previous{sidecar.name.removeprefix(database_path.name)}"
+                    previous_sidecar = temporary_directory / (
+                        f"previous{sidecar.name.removeprefix(database_path.name)}"
+                    )
                     os.replace(sidecar, previous_sidecar)
                     moved_sidecars.append((previous_sidecar, sidecar))
             os.replace(staging / "database.sqlite3", database_path)
@@ -351,9 +352,19 @@ def apply_pending_restore(
                     if previous_sidecar.exists():
                         os.replace(previous_sidecar, original_sidecar)
             except Exception:
-                raise BackupError("Restore failed and automatic rollback was incomplete. Keep the pending backup file.") from None
+                # Do not let temporary-directory cleanup delete the only remaining
+                # copy of files that automatic rollback could not put back.
+                preserve_recovery_directory = True
+                raise BackupError(
+                    "Restore failed and automatic rollback was incomplete. "
+                    f"Recovery files were preserved at: {temporary_directory}. "
+                    "Do not delete this folder; keep the pending backup file."
+                ) from None
             raise BackupError("Restore could not be applied; the original data was restored.") from error
 
-    if remove_pending:
-        pending_archive.unlink(missing_ok=True)
-    return True, safety_backup_created
+        if remove_pending:
+            pending_archive.unlink(missing_ok=True)
+        return True, safety_backup_created
+    finally:
+        if not preserve_recovery_directory:
+            shutil.rmtree(temporary_directory, ignore_errors=True)
