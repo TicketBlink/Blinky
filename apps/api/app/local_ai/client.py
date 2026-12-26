@@ -40,8 +40,9 @@ def validate_external_target_base_url(value: str) -> tuple[str, str, int, str]:
     try:
         parsed = urlsplit(value.strip())
         hostname = (parsed.hostname or "").rstrip(".").lower()
+        hostname = hostname.encode("idna").decode("ascii")
         port = parsed.port or 443
-    except ValueError:
+    except (ValueError, UnicodeError):
         raise ValueError("The target endpoint URL is invalid.") from None
     if (
         parsed.scheme != "https"
@@ -53,7 +54,8 @@ def validate_external_target_base_url(value: str) -> tuple[str, str, int, str]:
         or port != 443
         or not parsed.path.startswith("/")
         or parsed.path.endswith("/")
-        or any(ord(char) < 33 for char in parsed.path)
+        or not parsed.path.isascii()
+        or any(ord(char) < 33 or char == "\\\\" for char in parsed.path)
     ):
         raise ValueError("Use an HTTPS endpoint on port 443, with a path and no credentials, query, or fragment.")
     try:
