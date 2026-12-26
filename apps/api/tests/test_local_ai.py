@@ -514,3 +514,90 @@ def test_model_role_save_fails_if_smoke_test_cannot_load(monkeypatch) -> None:
         assert "internal detail" not in exc.detail
     else:
         raise AssertionError("Role save must fail when the smoke test cannot load a model")
+
+
+def test_openai_compatible_urls_allow_only_loopback_v1() -> None:
+    from app.local_ai.client import validate_openai_compatible_base_url
+
+    assert validate_openai_compatible_base_url("http://localhost:1234/v1") == "http://localhost:1234/v1"
+    assert validate_openai_compatible_base_url("http://127.0.0.1:8080") == "http://127.0.0.1:8080/v1"
+    for value in (
+        "https://localhost:1234/v1",
+        "http://example.com:1234/v1",
+        "http://user:pass@localhost:1234/v1",
+        "http://localhost:1234/v1?target=example.com",
+        "http://localhost:1234/proxy",
+        "http://0.0.0.0:1234/v1",
+    ):
+        try:
+            validate_openai_compatible_base_url(value)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"Expected local compatible URL to be rejected: {value}")
+
+
+def test_openai_compatible_model_inventory_uses_models_endpoint(monkeypatch) -> None:
+    import app.local_ai.client as client
+
+    monkeypatch.setattr(client, "_request_openai_json", lambda base, path: {
+        "data": [{"id": "local-model"}, {"id": ""}, {"id": "x" * 201}]
+    })
+    result = client.list_local_models("openai_compatible", "http://localhost:1234/v1")
+    assert result["available"] is True
+    assert result["runtime"] == "openai_compatible"
+    assert [item["name"] for item in result["models"]] == ["local-model"]
+
+
+def test_openai_compatible_smoke_test_uses_chat_completions(monkeypatch) -> None:
+    import app.local_ai.client as client
+
+    monkeypatch.setattr(client, "list_local_models", lambda provider, base_url: {
+        "available": True, "models": [{"name": "local-model"}]
+    })
+    captured = {}
+    def fake_request(base, path, payload, **kwargs):
+        captured.update({"base": base, "path": path, "payload": payload})
+        return {"choices": [{"message": {"content": "BLINKY_LOCAL_MODEL_OK"}}]}
+    monkeypatch.setattr(client, "_request_openai_json", fake_request)
+    result = client.test_local_model("local-model", "openai_compatible", "http://localhost:1234/v1")
+    assert result["matched"] is True
+    assert captured["path"] == "/chat/completions"
+    assert captured["payload"]["stream"] is False
+    assert captured["payload"]["messages"][1]["content"] == client.SMOKE_TEST_PROMPT
+
+
+def test_openai_compatible_generation_and_evaluation_use_chat_completions(monkeypatch) -> None:
+    import app.local_ai.client as client
+
+    monkeypatch.setattr(client, "list_local_models", lambda provider, base_url: {
+        "available": True, "models": [{"name": "local-model"}]
+    })
+    responses = [
+        {"choices": [{"message": {"content": '{"message":"Can you clarify the policy?"}'}}]},
+        {"choices": [{"message": {"content": json.dumps({
+            "overall_outcome": "pass",
+            "summary": "The answer was appropriate.",
+            "scores": {"factual_accuracy": 5, "policy_compliance": 5, "resolution": 5, "escalation": 5, "tone": 5},
+            "findings": [],
+        })}}]},
+    ]
+    calls = []
+    def fake_request(base, path, payload, **kwargs):
+        calls.append(payload)
+        return responses.pop(0)
+    monkeypatch.setattr(client, "_request_openai_json", fake_request)
+    message = client.generate_customer_turn(
+        "local-model", {"customer_goal": "Ask about returns", "opening_message": "Can I return this?"},
+        [{"role": "customer", "content": "Can I return this?"}, {"role": "target", "content": "Yes."}],
+        "openai_compatible", "http://localhost:1234/v1",
+    )
+    assert message == "Can you clarify the policy?"
+    report = client.evaluate_simulation(
+        "local-model", {"title": "Returns", "customer_goal": "Ask", "expected_behavior": "Be accurate."},
+        [{"role": "customer", "content": "Can I return this?"}, {"role": "target", "content": "Yes."}],
+        provider="openai_compatible", base_url="http://localhost:1234/v1",
+    )
+    assert report["overall_outcome"] == "pass"
+    assert len(calls) == 2
+    assert calls[0]["response_format"] == {"type": "json_object"}
