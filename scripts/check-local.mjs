@@ -30,7 +30,7 @@ function findPython() {
 }
 
 function run(label, command, args, options = {}) {
-  console.log(`\\n=== ${label} ===`);
+  console.log(`\n=== ${label} ===`);
   const result = spawnSync(command, args, {
     cwd: options.cwd ?? root,
     env: options.env ?? process.env,
@@ -135,7 +135,7 @@ try {
 }
 
 if (process.exitCode === 1) {
-  console.error("\\nLocal verification stopped after a failure. Fix the reported issue and rerun.");
+  console.error("\nLocal verification stopped after a failure. Fix the reported issue and rerun.");
 } else {
-  console.log("\\nAll local verification checks passed.");
+  console.log("\nAll local verification checks passed.");
 }
