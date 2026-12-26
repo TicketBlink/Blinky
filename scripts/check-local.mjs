@@ -11,14 +11,30 @@ const uploadsDirectory = path.join(temporaryDirectory, "uploads");
 mkdirSync(uploadsDirectory, { recursive: true });
 
 function findPython() {
-  const candidates = process.platform === "win32"
-    ? [{ command: "py", prefix: ["-3"] }, { command: "python", prefix: [] }]
-    : [{ command: "python3", prefix: [] }, { command: "python", prefix: [] }];
+  const venvDirectory = path.join(root, ".venv");
+  const venvPython = process.platform === "win32"
+    ? path.join(venvDirectory, "Scripts", "python.exe")
+    : path.join(venvDirectory, "bin", "python");
+  const candidates = [];
+
+  if (existsSync(venvDirectory)) {
+    const stat = lstatSync(venvDirectory);
+    if (stat.isSymbolicLink() || !stat.isDirectory() || !existsSync(venvPython)) {
+      console.error("The project .venv exists but is not a usable real virtual environment.");
+      return null;
+    }
+    candidates.push({ command: venvPython, prefix: [] });
+  } else if (process.platform === "win32") {
+    candidates.push({ command: "py", prefix: ["-3"] }, { command: "python", prefix: [] });
+  } else {
+    candidates.push({ command: "python3", prefix: [] }, { command: "python", prefix: [] });
+  }
+
   for (const candidate of candidates) {
     const probe = spawnSync(candidate.command, [...candidate.prefix, "--version"], {
       encoding: "utf8", timeout: 5000,
     });
-    const match = `${probe.stdout ?? ""} ${probe.stderr ?? ""}`.match(/Python\s+(\d+)\.(\d+)/);
+    const match = `${probe.stdout ?? ""} ${probe.stderr ?? ""}`.match(/Python\\s+(\\d+)\\.(\\d+)/);
     if (!probe.error && probe.status === 0 && match &&
         (Number(match[1]) > 3 || (Number(match[1]) === 3 && Number(match[2]) >= 11))) {
       return candidate;
