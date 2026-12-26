@@ -67,7 +67,7 @@ export default function GetStartedPage() {
     </section>
     <section className="quality-panel">
       <div className="quality-heading"><div><h2>Option 2 · One command</h2><p>For computers that already have Git, Node.js 22+ and Python 3.11+ installed.</p></div></div>
-      <p>Open Terminal (macOS/Linux) or a compatible shell (Windows), paste this command, and press Enter:</p>
+      <p>Open Terminal on macOS/Linux or PowerShell on Windows, then use the matching command below:</p>
       <pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{oneCommand}</pre>
       <button className="primary-button" type="button" onClick={() => void copy("All-in-one command", oneCommand)}>Copy all commands</button>
       <p>When startup completes, open <a href="http://127.0.0.1:3000" target="_blank" rel="noreferrer">http://127.0.0.1:3000</a>. Keep the terminal open. Press Ctrl+C to stop Blinky.</p>
