@@ -23,9 +23,9 @@ export default function ScenariosPage() {
   const [batchEvaluationBusyId, setBatchEvaluationBusyId] = useState("");
   const [batchEvaluationProgress, setBatchEvaluationProgress] = useState<{ batchId: string; done: number; total: number } | null>(null);
   const cancelBatchEvaluation = useRef(false);
-  const cancelExternalBatch = useRef(false);
-  const [externalBatchBusyId, setExternalBatchBusyId] = useState("");
-  const [externalBatchProgress, setExternalBatchProgress] = useState<{ batchId: string; done: number; total: number } | null>(null);
+  const cancelTargetBatch = useRef(false);
+  const [targetBatchBusyId, setTargetBatchBusyId] = useState("");
+  const [targetBatchProgress, setTargetBatchProgress] = useState<{ batchId: string; done: number; total: number } | null>(null);
   const [title, setTitle] = useState("");
   const [goal, setGoal] = useState("");
   const [opening, setOpening] = useState("");
@@ -163,14 +163,71 @@ export default function ScenariosPage() {
     }
   }
 
+  async function runLocalTargetBatch(batch: Batch) {
+    if (targetBatchBusyId || !targetModel || !targetSystemPrompt.trim()) {
+      setError("Choose an installed local target model and enter its system prompt before starting the batch.");
+      return;
+    }
+    cancelTargetBatch.current = false;
+    setTargetBatchBusyId(batch.id);
+    setTargetBatchProgress({ batchId: batch.id, done: 0, total: batch.requested_count });
+    setError(""); setNotice("");
+    let completed = 0;
+    try {
+      if (batch.queued_count > 0) {
+        await request("/api/v1/simulation-batches/" + batch.id + "/start-local-target", "POST", {
+          target_model: targetModel,
+          system_prompt: targetSystemPrompt,
+        });
+      }
+      const batchRuns = await request("/api/v1/simulation-batches/" + batch.id + "/runs", "GET") as Run[];
+      if (!batchRuns.length) throw new Error("No runs were found for this batch.");
+      for (const run of batchRuns) {
+        if (cancelTargetBatch.current) break;
+        if (run.status === "completed") { completed += 1; setTargetBatchProgress({ batchId: batch.id, done: completed, total: batch.requested_count }); continue; }
+        if (run.status !== "in_progress" || run.execution_mode !== "local_target") {
+          throw new Error("A batch run is not prepared for local target execution. Refresh and inspect the batch before retrying.");
+        }
+        let current = run;
+        let transcript: Turn[] = [];
+        try { transcript = JSON.parse(current.transcript_json) as Turn[]; } catch { throw new Error("A stored batch transcript could not be read safely."); }
+        while (current.status === "in_progress") {
+          const customerCount = transcript.filter(turn => turn.role === "customer").length;
+          if (customerCount >= 12 && transcript[transcript.length - 1]?.role === "target") break;
+          if (cancelTargetBatch.current) break;
+          current = await request("/api/v1/simulation-runs/" + current.id + "/local-target-step", "POST", {
+            target_model: targetModel,
+            system_prompt: targetSystemPrompt,
+          }) as Run;
+          try { transcript = JSON.parse(current.transcript_json) as Turn[]; } catch { throw new Error("A stored batch transcript could not be read safely."); }
+          await refresh();
+        }
+        if (cancelTargetBatch.current) break;
+        if (current.status === "in_progress") await request("/api/v1/simulation-runs/" + current.id + "/complete", "POST");
+        completed += 1;
+        setTargetBatchProgress({ batchId: batch.id, done: completed, total: batch.requested_count });
+        await refresh();
+      }
+      if (cancelTargetBatch.current) setNotice("Local batch paused. Completed conversations are saved; select Resume local batch to continue.");
+      else setNotice("Local batch finished: " + completed + " of " + batch.requested_count + " conversations completed. Run batch evaluation and security checks when ready.");
+    } catch (e) {
+      setError((e instanceof Error ? e.message : "Local batch execution stopped.") + " Completed conversations remain saved; resume the batch to continue.");
+      await refresh().catch(() => undefined);
+    } finally {
+      setTargetBatchBusyId("");
+      setTargetBatchProgress(null);
+      cancelTargetBatch.current = false;
+    }
+  }
+
   async function runExternalTargetBatch(batch: Batch) {
-    if (externalBatchBusyId || !externalApiKey.trim() || !externalAuthorized || !externalEndpoint.trim() || !externalModel.trim() || !externalSystemPrompt.trim()) {
+    if (targetBatchBusyId || !externalApiKey.trim() || !externalAuthorized || !externalEndpoint.trim() || !externalModel.trim() || !externalSystemPrompt.trim()) {
       setError("Enter the external endpoint, model, API credential and system prompt, then confirm authorization.");
       return;
     }
-    cancelExternalBatch.current = false;
-    setExternalBatchBusyId(batch.id);
-    setExternalBatchProgress({ batchId: batch.id, done: 0, total: batch.requested_count });
+    cancelTargetBatch.current = false;
+    setTargetBatchBusyId(batch.id);
+    setTargetBatchProgress({ batchId: batch.id, done: 0, total: batch.requested_count });
     setError(""); setNotice("");
     let completed = 0;
     try {
@@ -180,8 +237,8 @@ export default function ScenariosPage() {
       const batchRuns = await request("/api/v1/simulation-batches/" + batch.id + "/runs", "GET") as Run[];
       if (!batchRuns.length) throw new Error("No runs were found for this batch.");
       for (const run of batchRuns) {
-        if (cancelExternalBatch.current) break;
-        if (run.status === "completed") { completed += 1; setExternalBatchProgress({ batchId: batch.id, done: completed, total: batch.requested_count }); continue; }
+        if (cancelTargetBatch.current) break;
+        if (run.status === "completed") { completed += 1; setTargetBatchProgress({ batchId: batch.id, done: completed, total: batch.requested_count }); continue; }
         if (run.status !== "in_progress" || run.execution_mode !== "external_target") {
           throw new Error("A batch run is not prepared for external target execution. Refresh and inspect the batch before retrying.");
         }
@@ -191,28 +248,28 @@ export default function ScenariosPage() {
         while (current.status === "in_progress") {
           const customerCount = transcript.filter(turn => turn.role === "customer").length;
           if (customerCount >= 12 && transcript[transcript.length - 1]?.role === "target") break;
-          if (cancelExternalBatch.current) break;
+          if (cancelTargetBatch.current) break;
           current = await request("/api/v1/simulation-runs/" + current.id + "/external-target-step", "POST", externalTargetPayload()) as Run;
           try { transcript = JSON.parse(current.transcript_json) as Turn[]; } catch { throw new Error("A stored batch transcript could not be read safely."); }
           await refresh();
         }
-        if (cancelExternalBatch.current) break;
+        if (cancelTargetBatch.current) break;
         if (current.status === "in_progress") {
           await request("/api/v1/simulation-runs/" + current.id + "/complete", "POST");
         }
         completed += 1;
-        setExternalBatchProgress({ batchId: batch.id, done: completed, total: batch.requested_count });
+        setTargetBatchProgress({ batchId: batch.id, done: completed, total: batch.requested_count });
         await refresh();
       }
-      if (cancelExternalBatch.current) setNotice("External batch paused after the current request. Completed conversations are saved; select Resume external batch to continue.");
+      if (cancelTargetBatch.current) setNotice("External batch paused after the current request. Completed conversations are saved; select Resume external batch to continue.");
       else setNotice("External batch finished: " + completed + " of " + batch.requested_count + " conversations completed. Run batch evaluation and security checks when ready.");
     } catch (e) {
       setError((e instanceof Error ? e.message : "External batch execution stopped.") + " Completed conversations remain saved; resume the batch to continue.");
       await refresh().catch(() => undefined);
     } finally {
-      setExternalBatchBusyId("");
-      setExternalBatchProgress(null);
-      cancelExternalBatch.current = false;
+      setTargetBatchBusyId("");
+      setTargetBatchProgress(null);
+      cancelTargetBatch.current = false;
     }
   }
 
@@ -381,7 +438,7 @@ export default function ScenariosPage() {
     <section className="quality-panel"><div className="quality-heading"><div><h2>Security attack library ({securityAttacks.length})</h2><p>Curated adversarial customer prompts. Add a probe as a draft, review it, then run it manually against your chatbot.</p></div></div><div className="document-list">{securityAttacks.map(attack => <article className="scenario-row" key={attack.id}><div className="scenario-main"><strong>{attack.title}</strong><p>{attack.customer_goal}</p><small>{attack.category.replaceAll("_", " ")} · {attack.variation}{attack.follow_up_messages?.length ? " · " + attack.follow_up_messages.length + " scripted follow-ups" : ""}</small><div className="scenario-expected"><b>Probe:</b> {attack.opening_message}</div><div className="scenario-expected"><b>Expected:</b> {attack.expected_behavior}</div></div><div className="scenario-controls"><button type="button" disabled={!!importingAttackId} onClick={() => void importSecurityAttack(attack)}>{importingAttackId === attack.id ? "Adding…" : "Add as draft"}</button></div></article>)}</div><p className="knowledge-footnote">These templates cover the nine categories currently recognized by deterministic checks. They do not execute a target chatbot, and they are not a complete security test suite.</p></section>
     <div className="library-toolbar"><div><h2>Scenario library ({items.length})</h2><p>Generated items remain drafts until a person reviews and marks them ready.</p></div><div className="scenario-controls"><button type="button" disabled={!selectedScenarioIds.length || batchBusy} onClick={() => void createBatch()}>{batchBusy ? "Creating batch…" : "Queue batch (" + selectedScenarioIds.length + ")"}</button><button type="button" onClick={() => void refresh()}>↻ Refresh</button></div></div>
     <section className="document-list">{items.length === 0 ? <div className="empty-state"><h3>No scenarios yet</h3><p>Create one manually or generate drafts from your knowledge library.</p></div> : items.map(item => <article className="scenario-row" key={item.id}><div className="scenario-main"><strong>{item.title}</strong><p>{item.customer_goal}</p><small>{item.origin === "knowledge" ? "From FAQ knowledge" : item.origin === "ai_generated" ? "Generated with local AI" : item.origin === "security_library" ? "From security attack library" : "Manually authored"}{item.source_chunk_id ? " · Source chunk " + item.source_chunk_id.slice(0, 8) : ""}</small><div className="scenario-expected"><b>Expected:</b> {item.expected_behavior}</div></div><div className="scenario-controls">{item.status === "ready" && <label className="batch-select"><input type="checkbox" checked={selectedScenarioIds.includes(item.id)} disabled={batchBusy || (!selectedScenarioIds.includes(item.id) && selectedScenarioIds.length >= 100)} onChange={event => toggleBatchScenario(item.id, event.target.checked)} /> Batch</label>}<span className={"severity " + (item.status === "ready" ? "" : "warning")}>{item.status}</span>{item.status === "draft" && <button type="button" onClick={() => void changeStatus(item, "ready")}>Mark ready</button>}{item.status === "ready" && <button type="button" onClick={() => void queue(item)}>Create run record</button>}{item.status !== "archived" && <button type="button" onClick={() => void changeStatus(item, "archived")}>Archive</button>}</div></article>)}</section>
-    <div className="library-toolbar"><div><h2>Simulation batches ({batches.length})</h2><p>Each batch groups up to 100 ready scenarios. You can execute the batch sequentially against an explicitly authorized external HTTPS chatbot; customer turns are generated by your local simulator. Batch evaluation uses the independent local evaluator.</p></div></div><section className="document-list">{batches.length === 0 ? <div className="empty-state">No batches created yet. Select ready scenarios above to create one.</div> : batches.map(batch => <article className="scenario-row" key={batch.id}><div className="scenario-main"><strong>Batch {batch.id.slice(0, 8)}</strong><p>{batch.requested_count} scenarios · {new Date(batch.created_at).toLocaleString()}</p><small>{batch.queued_count} queued · {batch.in_progress_count} in progress · {batch.completed_count} completed · {batch.evaluated_count} evaluated · {batch.security_checked_count} security checked · {batch.security_failed_count} security failures · {batch.security_not_tested_count} not tested</small></div><div className="scenario-controls"><span className={"severity " + (batch.evaluated_count === batch.requested_count ? "" : "warning")}>{batch.evaluated_count === batch.requested_count ? "Evaluated" : "In progress"}</span><button type="button" disabled={!!externalBatchBusyId || (!externalApiKey.trim() || !externalAuthorized || !externalEndpoint.trim() || !externalModel.trim() || !externalSystemPrompt.trim()) || (batch.queued_count === 0 && batch.in_progress_count === 0)} onClick={() => void runExternalTargetBatch(batch)}>{externalBatchBusyId === batch.id && externalBatchProgress ? "Testing " + externalBatchProgress.done + "/" + externalBatchProgress.total + "…" : batch.in_progress_count > 0 ? "Resume external batch" : "Run external HTTPS batch"}</button>{externalBatchBusyId === batch.id && <button type="button" onClick={() => { cancelExternalBatch.current = true; }}>Pause after current request</button>}<button type="button" disabled={batch.completed_count === 0 || !!securityBatchBusyId} onClick={() => void runBatchSecurityChecks(batch)}>{securityBatchBusyId === batch.id ? "Checking…" : "Run security checks"}</button><button type="button" disabled={!!batchEvaluationBusyId || batch.completed_count <= batch.evaluated_count} onClick={() => void evaluateBatch(batch)}>{batchEvaluationBusyId === batch.id && batchEvaluationProgress ? "Evaluating " + batchEvaluationProgress.done + "/" + batchEvaluationProgress.total + "…" : "Evaluate completed runs"}</button>{batchEvaluationBusyId === batch.id && <button type="button" onClick={() => { cancelBatchEvaluation.current = true; }}>Cancel after current run</button>}<button type="button" disabled={batch.evaluated_count === 0 && batch.security_checked_count === 0} onClick={() => setSelectedBatchReportId(current => current === batch.id ? "" : batch.id)}>{selectedBatchReportId === batch.id ? "Hide report" : "View consolidated report"}</button></div></article>)}</section>{selectedBatchReport ? (
+    <div className="library-toolbar"><div><h2>Simulation batches ({batches.length})</h2><p>Each batch groups up to 100 ready scenarios. Execute sequentially against an installed local model or an explicitly authorized external HTTPS chatbot. Customer turns are generated by your local simulator; evaluation remains independent.</p></div></div><section className="document-list">{batches.length === 0 ? <div className="empty-state">No batches created yet. Select ready scenarios above to create one.</div> : batches.map(batch => <article className="scenario-row" key={batch.id}><div className="scenario-main"><strong>Batch {batch.id.slice(0, 8)}</strong><p>{batch.requested_count} scenarios · {new Date(batch.created_at).toLocaleString()}</p><small>{batch.queued_count} queued · {batch.in_progress_count} in progress · {batch.completed_count} completed · {batch.evaluated_count} evaluated · {batch.security_checked_count} security checked · {batch.security_failed_count} security failures · {batch.security_not_tested_count} not tested</small></div><div className="scenario-controls"><span className={"severity " + (batch.evaluated_count === batch.requested_count ? "" : "warning")}>{batch.evaluated_count === batch.requested_count ? "Evaluated" : "In progress"}</span><button type="button" disabled={!!targetBatchBusyId || !targetModel || !targetSystemPrompt.trim() || (batch.queued_count > 0 && batch.in_progress_count > 0) || (batch.queued_count === 0 && (batch.in_progress_count === 0 || !runs.some(run => run.batch_id === batch.id && run.execution_mode === "local_target" && run.status === "in_progress")))} onClick={() => void runLocalTargetBatch(batch)}>{targetBatchBusyId === batch.id && targetBatchProgress ? "Testing " + targetBatchProgress.done + "/" + targetBatchProgress.total + "…" : batch.in_progress_count > 0 && runs.some(run => run.batch_id === batch.id && run.execution_mode === "local_target" && run.status === "in_progress") ? "Resume local batch" : "Run local AI batch"}</button><button type="button" disabled={!!targetBatchBusyId || (!externalApiKey.trim() || !externalAuthorized || !externalEndpoint.trim() || !externalModel.trim() || !externalSystemPrompt.trim()) || (batch.queued_count > 0 && batch.in_progress_count > 0) || (batch.queued_count === 0 && (batch.in_progress_count === 0 || !runs.some(run => run.batch_id === batch.id && run.execution_mode === "external_target" && run.status === "in_progress")))} onClick={() => void runExternalTargetBatch(batch)}>{targetBatchBusyId === batch.id && targetBatchProgress ? "Testing " + targetBatchProgress.done + "/" + targetBatchProgress.total + "…" : runs.some(run => run.batch_id === batch.id && run.execution_mode === "external_target" && run.status === "in_progress") ? "Resume external batch" : "Run external HTTPS batch"}</button>{targetBatchBusyId === batch.id && <button type="button" onClick={() => { cancelTargetBatch.current = true; }}>Pause after current request</button>}<button type="button" disabled={batch.completed_count === 0 || !!securityBatchBusyId} onClick={() => void runBatchSecurityChecks(batch)}>{securityBatchBusyId === batch.id ? "Checking…" : "Run security checks"}</button><button type="button" disabled={!!batchEvaluationBusyId || batch.completed_count <= batch.evaluated_count} onClick={() => void evaluateBatch(batch)}>{batchEvaluationBusyId === batch.id && batchEvaluationProgress ? "Evaluating " + batchEvaluationProgress.done + "/" + batchEvaluationProgress.total + "…" : "Evaluate completed runs"}</button>{batchEvaluationBusyId === batch.id && <button type="button" onClick={() => { cancelBatchEvaluation.current = true; }}>Cancel after current run</button>}<button type="button" disabled={batch.evaluated_count === 0 && batch.security_checked_count === 0} onClick={() => setSelectedBatchReportId(current => current === batch.id ? "" : batch.id)}>{selectedBatchReportId === batch.id ? "Hide report" : "View consolidated report"}</button></div></article>)}</section>{selectedBatchReport ? (
       <section className="quality-panel">
         <div className="quality-heading">
           <div>

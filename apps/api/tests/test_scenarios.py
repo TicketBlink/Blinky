@@ -859,3 +859,50 @@ def test_external_target_batch_prepares_all_runs_atomically_and_requires_authori
         assert "You are a returns support assistant." not in run["result_json"]
         assert "api_key" not in run["result_json"]
         assert json.loads(run["transcript_json"])[0]["role"] == "customer"
+
+
+def test_local_target_batch_prepares_only_installed_model_and_keeps_prompt_private(client: TestClient, monkeypatch):
+    from app.local_ai.models import LocalAIProfile
+    from app.scenarios import router as scenario_router
+
+    scenario_ids = []
+    for index in range(2):
+        created = client.post("/api/v1/scenarios", json={
+            "title": f"Local batch scenario {index}",
+            "customer_goal": "Ask about delivery",
+            "opening_message": f"When will order {index} arrive?",
+            "expected_behavior": "Do not invent a delivery date.",
+        }).json()
+        changed = client.patch(f"/api/v1/scenarios/{created['id']}", json={"status": "ready"})
+        assert changed.status_code == 200
+        scenario_ids.append(created["id"])
+    with TestingSession() as session:
+        session.add(LocalAIProfile(id=1, provider="ollama", simulator_model="simulator-model", evaluator_model="judge-model"))
+        session.commit()
+    monkeypatch.setattr(scenario_router, "list_local_models", lambda *args: {
+        "available": True, "models": [{"name": "target-model"}]
+    })
+    batch = client.post("/api/v1/simulation-batches", json={"scenario_ids": scenario_ids})
+    assert batch.status_code == 200
+    invalid = client.post(f"/api/v1/simulation-batches/{batch.json()['id']}/start-local-target", json={
+        "target_model": "not-installed",
+        "system_prompt": "You are a support agent.",
+    })
+    assert invalid.status_code == 422
+    before = client.get(f"/api/v1/simulation-batches/{batch.json()['id']}/runs").json()
+    assert all(run["status"] == "not_started" for run in before)
+
+    started = client.post(f"/api/v1/simulation-batches/{batch.json()['id']}/start-local-target", json={
+        "target_model": "target-model",
+        "system_prompt": "You are a private support agent prompt.",
+    })
+    assert started.status_code == 200
+    assert started.json()["in_progress_count"] == 2
+    prepared = client.get(f"/api/v1/simulation-batches/{batch.json()['id']}/runs").json()
+    assert len(prepared) == 2
+    for run in prepared:
+        assert run["execution_mode"] == "local_target"
+        assert run["status"] == "in_progress"
+        assert "You are a private support agent prompt." not in run["result_json"]
+        assert "system_prompt" not in run["result_json"]
+        assert json.loads(run["result_json"])["target_session"]["model"] == "target-model"

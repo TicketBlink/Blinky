@@ -13,6 +13,17 @@ Blinky can run a scenario against a target model already installed in the same l
 
 The target model is selected independently for each run. Blinky stores the selected model/runtime and a SHA-256 fingerprint of the target system prompt, but never stores the prompt itself. Each step must use the same model, runtime and prompt that were selected at the start; changing any of them is rejected. Keep the prompt available in the page while the run is active. If the page is refreshed, re-enter the exact same prompt before continuing.
 
+## Run a local batch
+
+1. Select up to 100 reviewed, ready scenarios and queue a batch.
+2. Select the installed target model and enter the system prompt in Test scenarios.
+3. Choose **Run local AI batch** on the batch row.
+4. Blinky prepares the queued runs after confirming the target model is already installed, then tests the conversations sequentially. The simulator still generates customer follow-ups locally.
+5. You can pause after the current local model request and resume later. Completed conversations are retained. After a page refresh, select the same model and re-enter the exact same system prompt before resuming.
+6. When the batch finishes, run the independent local evaluator and deterministic security checks.
+
+Batch execution stays in the foreground while the Scenarios page is open; it is not an unattended background job. Each conversation is limited to 12 customer turns.
+
 ## Security and boundaries
 
 - Only the local runtime already configured in Settings is used. OpenAI-compatible URLs are restricted to loopback HTTP addresses; remote hosts, credentials in URLs, redirects, and proxy use are not accepted by the underlying local client.
