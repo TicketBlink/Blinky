@@ -7,7 +7,7 @@ const root = process.cwd();
 const apiDir = path.join(root, "apps", "api");
 const dataDir = path.join(root, "local-data");
 const uploadsDir = path.join(dataDir, "uploads");
-const databasePath = path.join(dataDir, "blinky-browser.sqlite").replaceAll("\\\\", "/");
+const databasePath = path.join(dataDir, "blinky-browser.sqlite").replaceAll("\\", "/");
 const databaseUrl = process.platform === "win32"
   ? `sqlite:///${databasePath}`
   : `sqlite:///${databasePath}`;
