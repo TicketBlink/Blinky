@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, lstatSync, mkdirSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 
@@ -30,10 +30,14 @@ function ensureLocalDirectory(directory) {
 try {
   ensureLocalDirectory(dataDir);
   ensureLocalDirectory(uploadsDir);
-  if (existsSync(databasePath)) {
+  try {
     const databaseStat = lstatSync(databasePath);
     if (databaseStat.isSymbolicLink() || !databaseStat.isFile()) {
       throw new Error("The local SQLite database path must be a regular file, not a symbolic link or special file.");
+    }
+  } catch (error) {
+    if (error?.code !== "ENOENT") {
+      throw error;
     }
   }
 } catch (error) {
