@@ -32,10 +32,38 @@ def validate_file_content(path: Path, extension: str) -> None:
                     raise ValueError("Too many archive entries")
                 if sum(entry.file_size for entry in entries) > MAX_DOCX_UNCOMPRESSED_BYTES:
                     raise ValueError("Expanded document is too large")
+
+                names: set[str] = set()
                 for entry in entries:
+                    name = entry.filename
+                    is_directory = entry.is_dir()
+                    checked_name = name[:-1] if is_directory else name
+                    archive_path = PurePosixPath(checked_name)
+                    if (
+                        not checked_name
+                        or checked_name.startswith("/")
+                        or "\\" in checked_name
+                        or any(part in {"", ".", ".."} for part in checked_name.split("/"))
+                        or archive_path.is_absolute()
+                    ):
+                        raise ValueError("Unsafe archive entry path")
+                    if checked_name in names:
+                        raise ValueError("Duplicate archive entry")
+                    names.add(checked_name)
+
+                    unix_mode = entry.external_attr >> 16
+                    file_type = unix_mode & 0o170000
+                    if file_type not in {0, 0o100000, 0o040000}:
+                        raise ValueError("Unsupported archive entry type")
+                    if is_directory and file_type not in {0, 0o040000}:
+                        raise ValueError("Invalid directory entry")
+                    if not is_directory and file_type == 0o040000:
+                        raise ValueError("Invalid file entry")
+                    if entry.flag_bits & 0x1:
+                        raise ValueError("Encrypted archive entries are not supported")
                     if entry.file_size > 0 and entry.file_size / max(entry.compress_size, 1) > MAX_DOCX_COMPRESSION_RATIO:
                         raise ValueError("Suspicious compression ratio")
-                names = {entry.filename for entry in entries}
+
                 if "[Content_Types].xml" not in names or "word/document.xml" not in names:
                     raise ValueError("Missing required Word document parts")
                 if archive.testzip() is not None:

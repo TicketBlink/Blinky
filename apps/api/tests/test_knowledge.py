@@ -1,4 +1,5 @@
 from pathlib import Path
+import zipfile
 
 import pytest
 from fastapi.testclient import TestClient
@@ -248,3 +249,59 @@ def test_upload_rejects_symlink_storage_directory(client: TestClient, tmp_path: 
     assert response.status_code == 409
     assert "symbolic link" in response.json()["detail"]
     assert list(real_directory.iterdir()) == []
+
+
+
+def _write_docx_archive(path: Path, extra_entries=()) -> None:
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("[Content_Types].xml", "<Types/>")
+        archive.writestr("word/document.xml", "<document/>")
+        for entry in extra_entries:
+            if isinstance(entry, tuple):
+                info, value = entry
+                archive.writestr(info, value)
+            else:
+                archive.writestr(entry, "unexpected")
+
+
+@pytest.mark.parametrize(
+    "unsafe_name",
+    ["../outside.txt", "/absolute.txt", "word\\\\escape.txt", "word//nested.txt", "word/./nested.txt"],
+)
+def test_docx_upload_rejects_unsafe_archive_paths(tmp_path: Path, unsafe_name: str) -> None:
+    from fastapi import HTTPException
+    from app.knowledge.storage import validate_file_content
+
+    path = tmp_path / "unsafe.docx"
+    _write_docx_archive(path, [unsafe_name])
+
+    with pytest.raises(HTTPException) as error:
+        validate_file_content(path, ".docx")
+    assert error.value.status_code == 415
+
+
+def test_docx_upload_rejects_duplicate_archive_members(tmp_path: Path) -> None:
+    from fastapi import HTTPException
+    from app.knowledge.storage import validate_file_content
+
+    path = tmp_path / "duplicate.docx"
+    _write_docx_archive(path, ["word/document.xml"])
+
+    with pytest.raises(HTTPException) as error:
+        validate_file_content(path, ".docx")
+    assert error.value.status_code == 415
+
+
+def test_docx_upload_rejects_symbolic_link_archive_members(tmp_path: Path) -> None:
+    from fastapi import HTTPException
+    from app.knowledge.storage import validate_file_content
+
+    path = tmp_path / "symlink.docx"
+    link = zipfile.ZipInfo("word/link")
+    link.create_system = 3
+    link.external_attr = (0o120777 << 16) | 0o777
+    _write_docx_archive(path, [(link, "outside-target")])
+
+    with pytest.raises(HTTPException) as error:
+        validate_file_content(path, ".docx")
+    assert error.value.status_code == 415
