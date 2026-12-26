@@ -64,27 +64,38 @@ app.add_middleware(
 
 
 @app.middleware("http")
-async def protect_desktop_api(request: Request, call_next):
-    if not settings.desktop_mode:
-        return await call_next(request)
-
+async def protect_local_api(request: Request, call_next):
     origin = request.headers.get("origin")
-    allowed_origins = get_desktop_allowed_origins()
-    if request.method == "OPTIONS":
+    fetch_site = request.headers.get("sec-fetch-site", "").lower()
+
+    if settings.desktop_mode:
+        allowed_origins = get_desktop_allowed_origins()
+        if request.method == "OPTIONS":
+            if origin not in allowed_origins:
+                return JSONResponse(status_code=403, content={"detail": "Desktop origin is not allowed."})
+            return await call_next(request)
+
+        host = request.url.hostname
+        if host not in DESKTOP_LOOPBACK_HOSTS:
+            return JSONResponse(status_code=403, content={"detail": "The API only accepts loopback hosts."})
         if origin not in allowed_origins:
             return JSONResponse(status_code=403, content={"detail": "Desktop origin is not allowed."})
+
+        supplied_token = request.headers.get("x-blinky-desktop-token", "")
+        expected_token = settings.desktop_api_token or ""
+        if not hmac.compare_digest(supplied_token, expected_token):
+            return JSONResponse(status_code=401, content={"detail": "Desktop session authorization failed."})
         return await call_next(request)
 
-    host = request.url.hostname
-    if host not in DESKTOP_LOOPBACK_HOSTS:
-        return JSONResponse(status_code=403, content={"detail": "The API only accepts loopback hosts."})
-    if origin not in allowed_origins:
-        return JSONResponse(status_code=403, content={"detail": "Desktop origin is not allowed."})
-
-    supplied_token = request.headers.get("x-blinky-desktop-token", "")
-    expected_token = settings.desktop_api_token or ""
-    if not hmac.compare_digest(supplied_token, expected_token):
-        return JSONResponse(status_code=401, content={"detail": "Desktop session authorization failed."})
+    # The local browser launcher has no session token, so reject browser-originated
+    # cross-site requests before they can reach state-changing API routes. Requests
+    # from command-line tools without an Origin header remain available to the owner.
+    if settings.environment != "production":
+        allowed_origins = set(settings.cors_origins)
+        if fetch_site == "cross-site":
+            return JSONResponse(status_code=403, content={"detail": "Cross-site requests are not allowed."})
+        if origin and origin not in allowed_origins:
+            return JSONResponse(status_code=403, content={"detail": "Browser origin is not allowed."})
 
     return await call_next(request)
 
