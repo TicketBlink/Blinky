@@ -359,6 +359,9 @@ def start_local_target_batch(batch_id: str, payload: LocalTargetConfig, db: DbSe
     profile = db.get(LocalAIProfile, 1)
     if profile is None or not profile.simulator_model:
         raise HTTPException(status_code=409, detail="Choose and save a local simulator model in Settings before starting.")
+    active_runs = list(db.scalars(select(SimulationRun).where(SimulationRun.batch_id == batch_id, SimulationRun.status == "in_progress").limit(1)).all())
+    if active_runs:
+        raise HTTPException(status_code=409, detail="This batch already contains started runs. Resume the existing target mode or create a new batch; execution modes cannot be mixed.")
     inventory = list_local_models(profile.provider or "ollama", profile.openai_compatible_base_url)
     if not inventory["available"]:
         raise HTTPException(status_code=503, detail="The configured local AI runtime is unavailable.")
@@ -422,6 +425,9 @@ def start_external_target_batch(batch_id: str, payload: ExternalTargetConfig, db
         raise HTTPException(status_code=403, detail="Explicit authorization to test this endpoint is required.")
     if not payload.api_key.get_secret_value().strip() or not payload.system_prompt.strip() or not payload.target_model.strip():
         raise HTTPException(status_code=422, detail="Enter an API credential and system prompt.")
+    active_runs = list(db.scalars(select(SimulationRun).where(SimulationRun.batch_id == batch_id, SimulationRun.status == "in_progress").limit(1)).all())
+    if active_runs:
+        raise HTTPException(status_code=409, detail="This batch already contains started runs. Resume the existing target mode or create a new batch; execution modes cannot be mixed.")
     try:
         hostname, endpoint_path, port, _ = validate_external_target_base_url(payload.endpoint_url)
     except ValueError as exc:
