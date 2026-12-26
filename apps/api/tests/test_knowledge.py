@@ -226,7 +226,7 @@ def test_csv_extraction_stops_when_text_limit_is_exceeded(tmp_path: Path) -> Non
     from app.knowledge import extraction
 
     csv_path = tmp_path / "oversized.csv"
-    csv_path.write_text("A" * (extraction.MAX_CHARS + 1), encoding="utf-8")
+    csv_path.write_text(("A" * 100_000 + "\n") * 11, encoding="utf-8")
 
     with pytest.raises(extraction.ExtractionError, match="1,000,000 character limit"):
         extraction.extract_text(csv_path, ".csv")
