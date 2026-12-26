@@ -480,7 +480,16 @@ def advance_local_target_run(run_id: str, payload: LocalTargetConfig, db: DbSess
         raise HTTPException(status_code=500, detail="The stored simulation transcript is invalid.") from None
     if not isinstance(transcript, list) or not transcript or len(transcript) >= MAX_RUN_TRANSCRIPT_MESSAGES:
         raise HTTPException(status_code=409, detail="This simulation has reached its turn limit.")
-    customer_count = sum(isinstance(item, dict) and item.get("role") == "customer" for item in transcript)
+    if any(
+        not isinstance(item, dict)
+        or item.get("role") not in {"customer", "target"}
+        or not isinstance(item.get("content"), str)
+        or not item["content"].strip()
+        or len(item["content"]) > 4000
+        for item in transcript
+    ) or sum(len(item["content"]) for item in transcript) > 24000:
+        raise HTTPException(status_code=500, detail="The stored simulation transcript is invalid.")
+    customer_count = sum(item.get("role") == "customer" for item in transcript)
     if customer_count < 1 or customer_count > 12:
         raise HTTPException(status_code=409, detail="The stored customer-turn count is outside the allowed limits.")
 
