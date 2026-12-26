@@ -302,10 +302,9 @@ def generate_customer_turn(model_name: str, scenario: dict, transcript: list[dic
         raise ValueError("Choose a valid installed simulator model.")
     if not isinstance(transcript, list) or len(transcript) > MAX_SIMULATION_TURNS * 2:
         raise ValueError("The simulation transcript is outside the allowed limits.")
-    settings = get_settings()
     inventory = list_local_models(provider, base_url)
     if not inventory["available"]:
-        raise RuntimeError("Ollama is unavailable.")
+        raise RuntimeError("The selected local AI runtime is unavailable.")
     if not any(model["name"] == model_name for model in inventory["models"]):
         raise ValueError("The selected simulator model is no longer available in the configured local runtime.")
 
