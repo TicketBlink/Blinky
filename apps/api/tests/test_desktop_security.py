@@ -1,7 +1,7 @@
 from fastapi.testclient import TestClient
 
 from app.core.config import get_settings
-from app.main import app
+from app.main import app, validate_deployment_security
 
 
 TOKEN = "a" * 64
@@ -120,3 +120,32 @@ def test_browser_mode_accepts_configured_local_origin(monkeypatch) -> None:
     monkeypatch.setattr(settings, "cors_origins", ["http://127.0.0.1:3000", "http://localhost:3000"])
     response = TestClient(app).get("/health", headers={"Origin": "http://127.0.0.1:3000", "Sec-Fetch-Site": "same-site"})
     assert response.status_code == 200
+
+
+def test_production_server_mode_fails_closed() -> None:
+    class Config:
+        environment = "production"
+        desktop_mode = False
+
+    try:
+        validate_deployment_security(Config())
+    except RuntimeError as exc:
+        assert "authentication and workspace isolation" in str(exc)
+    else:
+        raise AssertionError("Unauthenticated production server mode must not start.")
+
+
+def test_production_desktop_mode_remains_allowed() -> None:
+    class Config:
+        environment = "production"
+        desktop_mode = True
+
+    validate_deployment_security(Config())
+
+
+def test_development_browser_mode_remains_allowed() -> None:
+    class Config:
+        environment = "development"
+        desktop_mode = False
+
+    validate_deployment_security(Config())

@@ -27,6 +27,19 @@ async def lifespan(_: FastAPI):
 
 
 settings = get_settings()
+
+
+def validate_deployment_security(config) -> None:
+    """Prevent unauthenticated non-desktop API deployments."""
+    if config.environment == "production" and not config.desktop_mode:
+        raise RuntimeError(
+            "Production server mode is disabled until API authentication and workspace isolation are implemented. "
+            "Use the protected desktop runtime or local development mode."
+        )
+
+
+validate_deployment_security(settings)
+
 if settings.desktop_mode and (
     not settings.desktop_api_token or len(settings.desktop_api_token) < 32
 ):
