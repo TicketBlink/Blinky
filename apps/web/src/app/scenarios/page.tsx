@@ -63,6 +63,16 @@ export default function ScenariosPage() {
     try { const made = await request("/api/v1/scenarios/from-knowledge", "POST") as Scenario[]; await refresh(); setNotice(made.length + " new draft scenario(s) created from answered, source-linked FAQs."); }
     catch (e) { setError(e instanceof Error ? e.message : "Could not generate drafts."); } finally { setBusy(false); }
   }
+  async function generateWithLocalAI() {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const made = await request("/api/v1/scenarios/generate-from-knowledge", "POST") as Scenario[];
+      await refresh();
+      setNotice(made.length + " local-AI draft scenario(s) created. Every draft includes a linked source excerpt; review it before marking ready.");
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not generate local-AI scenarios."); }
+    finally { setBusy(false); }
+  }
+
   async function importSecurityAttack(attack: SecurityAttack) {
     setImportingAttackId(attack.id); setError(""); setNotice("");
     try {
@@ -231,7 +241,7 @@ export default function ScenariosPage() {
 
   return <main className="knowledge-page">
     <div className="knowledge-breadcrumb"><a href="/">Workspace</a><span>/</span>Test scenarios</div>
-    <div className="knowledge-heading"><div><div className="eyebrow">REPEATABLE CUSTOMER TESTS</div><h1>Test scenarios</h1><p>Create test cases manually or prepare drafts from verified knowledge.</p></div><button className="upload-button" type="button" disabled={busy} onClick={() => void generate()}>{busy ? "Working…" : "Generate drafts from knowledge"}</button></div>
+    <div className="knowledge-heading"><div><div className="eyebrow">REPEATABLE CUSTOMER TESTS</div><h1>Test scenarios</h1><p>Create test cases manually, from FAQ discovery, or with your selected local AI model. AI-generated drafts stay linked to their source excerpts.</p></div><button className="upload-button" type="button" disabled={busy} onClick={() => void generate()}>{busy ? "Working…" : "Generate FAQ drafts"}</button><button className="upload-button" type="button" disabled={busy} onClick={() => void generateWithLocalAI()}>{busy ? "Working…" : "Generate with local AI"}</button></div>
     {error && <div className="message error" role="alert">{error}</div>}{notice && <div className="message success" role="status">{notice}</div>}
     <section className="quality-panel"><div className="quality-heading"><div><h2>Create a scenario</h2><p>Define what a simulated customer wants and what a good support response should do.</p></div></div>
       <form onSubmit={submit} className="scenario-form">
