@@ -206,7 +206,7 @@ try {
 
 const web = spawn(
   process.platform === "win32" ? "npm.cmd" : "npm",
-  ["run", "dev", "--workspace", "@blinky/web", "--", "--hostname", "127.0.0.1"],
+  ["run", "dev", "--workspace", "@blinky/web", "--", "--hostname", "127.0.0.1", "--port", "3000"],
   { cwd: root, env, stdio: "inherit", shell: process.platform === "win32" },
 );
 children.push(web);
@@ -221,8 +221,49 @@ web.on("exit", (code) => {
   }
 });
 
+async function waitForWebReady(child, timeoutMs = 120_000) {
+  const startedAt = Date.now();
+  console.log("Waiting for the browser interface to become ready…");
+  while (Date.now() - startedAt < timeoutMs) {
+    if (stopping) {
+      throw new Error("Startup was interrupted because one of Blinky's services stopped.");
+    }
+    if (child.exitCode !== null || child.signalCode !== null) {
+      throw new Error("The browser interface stopped before becoming ready. Check the frontend startup messages above.");
+    }
+    try {
+      const response = await fetch("http://127.0.0.1:3000/", {
+        signal: AbortSignal.timeout(2000),
+        headers: { Accept: "text/html" },
+      });
+      if (response.ok) {
+        await response.body?.cancel();
+        console.log("Browser interface is ready.");
+        return;
+      }
+      await response.body?.cancel();
+    } catch {
+      // The frontend may still be compiling its first page.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  throw new Error("The browser interface did not become ready within 120 seconds. Check the frontend startup messages and ensure port 3000 is available.");
+}
+
+try {
+  await waitForWebReady(web);
+} catch (error) {
+  console.error(error instanceof Error ? error.message : "The browser interface did not become ready.");
+  stopAll();
+  process.exitCode = 1;
+  if (web.exitCode === null && web.signalCode === null) {
+    await new Promise((resolve) => web.once("exit", resolve));
+  }
+  process.exit(1);
+}
+
 console.log("");
-console.log("Blinky local browser mode is starting.");
+console.log("Blinky is ready.");
 console.log("Web interface: http://127.0.0.1:3000");
 console.log("Local API:      http://127.0.0.1:8000");
 console.log("Local data:     " + dataDir);
