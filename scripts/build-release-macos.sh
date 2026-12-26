@@ -17,7 +17,7 @@ echo "Installing JavaScript dependencies..."
 npm install
 
 echo "Installing the Python desktop sidecar builder..."
-node scripts/run-python.mjs -m pip install -e "apps/api[desktop]"
+npm run setup:desktop
 
 echo "Checking native build prerequisites..."
 npm run desktop:doctor
