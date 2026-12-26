@@ -44,6 +44,8 @@ def exactly_one(paths: list[Path], label: str) -> Path:
 
 def package_macos(output: Path, version: str) -> list[Path]:
     if platform.system() != "Darwin":
+    if platform.machine().lower() not in {"arm64", "aarch64"}:
+        raise RuntimeError("The initial macOS release target is Apple Silicon (arm64).")
         raise RuntimeError("Build and package macOS releases on macOS.")
     dmg = exactly_one(list((BUNDLE / "dmg").glob("*.dmg")), "DMG installer")
     app = exactly_one(list((BUNDLE / "macos").glob("*.app")), "macOS application bundle")
@@ -63,6 +65,8 @@ def package_macos(output: Path, version: str) -> list[Path]:
 
 def package_windows(output: Path, version: str) -> list[Path]:
     if platform.system() != "Windows":
+    if platform.machine().lower() not in {"amd64", "x86_64"}:
+        raise RuntimeError("The initial Windows release target is x64.")
         raise RuntimeError("Build and package Windows releases on Windows.")
     installer = exactly_one(list((BUNDLE / "nsis").glob("*.exe")), "NSIS setup executable")
     target = output / f"Blinky-{version}-windows-x64-setup.exe"
@@ -89,7 +93,7 @@ def main() -> int:
 
         checksum_file = output / "SHA256SUMS.txt"
         checksum_file.write_text(
-            "".join(f"{sha256(path)}  {path.name}\\n" for path in artifacts),
+            "".join(f"{sha256(path)}  {path.name}\n" for path in artifacts),
             encoding="utf-8",
         )
     except (OSError, RuntimeError, subprocess.CalledProcessError, json.JSONDecodeError) as error:
