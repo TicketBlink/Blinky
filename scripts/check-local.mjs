@@ -106,6 +106,11 @@ try {
         ["run", "build:web"],
         { timeout: 15 * 60 * 1000 },
       )],
+      ["Desktop frontend CSP preparation", () => run(
+        "Desktop frontend CSP preparation",
+        process.execPath,
+        ["scripts/prepare-desktop-frontend.mjs"],
+      )],
       ["Desktop frontend CSP verification", () => pythonRun(
         "Desktop frontend CSP verification",
         ["scripts/verify_desktop_frontend.py"],
