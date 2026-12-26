@@ -25,9 +25,17 @@ REQUIREMENTS
 SETUP
 1. Check that Node.js, npm, Python 3.11+, and Git are installed. Explain any missing prerequisite and link only to official download sites.
 2. Clone https://github.com/TicketBlink/Blinky.git if the Blinky folder does not already exist. If it exists, inspect its Git remote and current state before changing anything. Do not overwrite my work.
-3. In the repository root, run:
+3. Run the matching command for my operating system. On macOS/Linux:
+   git clone https://github.com/TicketBlink/Blinky.git && cd Blinky && npm install && node scripts/run-python.mjs -m pip install -e "apps/api[dev]" && npm run start:browser
+
+   On Windows PowerShell:
+   git clone https://github.com/TicketBlink/Blinky.git
+   if ($LASTEXITCODE -ne 0) { throw "Git clone failed" }
+   Set-Location Blinky
    npm install
+   if ($LASTEXITCODE -ne 0) { throw "npm install failed" }
    node scripts/run-python.mjs -m pip install -e "apps/api[dev]"
+   if ($LASTEXITCODE -ne 0) { throw "API dependency installation failed" }
    npm run start:browser
 4. Open http://127.0.0.1:3000 in my browser. The browser setup guide is https://github.com/TicketBlink/Blinky/blob/main/docs/BROWSER-SETUP.md.
 5. Keep the terminal process running while Blinky is in use. Explain how to stop it with Ctrl+C.
