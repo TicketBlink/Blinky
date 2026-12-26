@@ -14,7 +14,8 @@
     "desktop:build": "cd apps/desktop && tauri build",
     "desktop:sidecar": "node scripts/run-python.mjs scripts/build-desktop-sidecar.py",
     "desktop:verify-frontend": "node scripts/run-python.mjs scripts/verify_desktop_frontend.py",
-    "desktop:doctor": "node scripts/run-python.mjs scripts/desktop-preflight.py"
+    "desktop:doctor": "node scripts/run-python.mjs scripts/desktop-preflight.py",
+    "start:browser": "node scripts/start-browser-local.mjs"
   },
   "engines": {
     "node": ">=22.0.0",
