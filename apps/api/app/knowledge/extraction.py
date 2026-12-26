@@ -51,7 +51,17 @@ def extract_text(path: Path, extension: str) -> str:
                 raise ExtractionError("Password-protected PDFs are not supported.")
             if len(reader.pages) > MAX_PDF_PAGES:
                 raise ExtractionError("PDF exceeds the 200 page limit.")
-            return _finish([page.extract_text() or "" for page in reader.pages])
+            parts: list[str] = []
+            extracted_characters = 0
+            for page in reader.pages:
+                page_text = page.extract_text() or ""
+                extracted_characters += len(page_text)
+                if extracted_characters > MAX_CHARS:
+                    raise ExtractionError(
+                        "Extracted text exceeds the 1,000,000 character limit."
+                    )
+                parts.append(page_text)
+            return _finish(parts)
     except ExtractionError:
         raise
     except Exception:
