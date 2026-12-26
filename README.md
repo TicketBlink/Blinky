@@ -144,7 +144,7 @@ The first working vertical slice is the local Knowledge Library:
 - Conservative deterministic security signal checks for those nine categories. Unprobed categories are explicitly marked not tested; action-related findings are transcript signals and do not verify external side effects.
 - Local Docker-based development; no hosted AI service or API key is required for these knowledge features.
 
-The API and workspace are still early local-development software. Authentication, workspace isolation, production upload hardening, semantic retrieval, native integrations for specific support platforms, and broad adversarial security coverage are not complete. The external adapter supports only explicitly authorized OpenAI-compatible chat-completions endpoints; it does not reproduce platform-specific retrieval, tools, or workflow behavior. The deterministic checks are narrow signal detectors, not a security certification. Do not expose the current API publicly or upload sensitive customer data.
+The API and workspace are still early local-development software. Unauthenticated non-desktop production API startup is now blocked until authentication and workspace isolation are implemented. Authentication, workspace isolation, production upload hardening, semantic retrieval, native integrations for specific support platforms, and broad adversarial security coverage are not complete. The external adapter supports only explicitly authorized OpenAI-compatible chat-completions endpoints; it does not reproduce platform-specific retrieval, tools, or workflow behavior. The deterministic checks are narrow signal detectors, not a security certification. Do not expose the current API publicly or upload sensitive customer data.
 
 
 ## Downloads and installation
