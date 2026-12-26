@@ -6,7 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from app.desktop_backup import BackupError, create_backup_archive
+import app.desktop_backup as desktop_backup
+from app.desktop_backup import BackupError, apply_pending_restore, create_backup_archive
 
 
 def _database(path: Path, storage_filename: str) -> None:
@@ -70,3 +71,58 @@ def test_backup_rejects_unsafe_storage_filename(tmp_path: Path) -> None:
 
     with pytest.raises(BackupError, match="unsafe knowledge-file reference"):
         create_backup_archive(database, uploads, tmp_path / "backup.zip")
+
+
+
+def test_incomplete_restore_rollback_preserves_remaining_recovery_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app_data = tmp_path / "app-data"
+    app_data.mkdir()
+    database = app_data / "blinky.sqlite3"
+    uploads = app_data / "uploads"
+    uploads.mkdir()
+    old_name = "a" * 32 + ".pdf"
+    new_name = "b" * 32 + ".pdf"
+    (uploads / old_name).write_bytes(b"old knowledge")
+    with sqlite3.connect(database) as connection:
+        connection.execute("CREATE TABLE alembic_version (version_num TEXT)")
+        connection.execute("CREATE TABLE knowledge_documents (storage_filename TEXT NOT NULL)")
+        connection.execute(
+            "INSERT INTO knowledge_documents (storage_filename) VALUES (?)", (old_name,)
+        )
+
+    replacement_database = tmp_path / "replacement.sqlite3"
+    replacement_uploads = tmp_path / "replacement-uploads"
+    replacement_uploads.mkdir()
+    (replacement_uploads / new_name).write_bytes(b"new knowledge")
+    with sqlite3.connect(replacement_database) as connection:
+        connection.execute("CREATE TABLE alembic_version (version_num TEXT)")
+        connection.execute("CREATE TABLE knowledge_documents (storage_filename TEXT NOT NULL)")
+        connection.execute(
+            "INSERT INTO knowledge_documents (storage_filename) VALUES (?)", (new_name,)
+        )
+    pending = app_data / "pending-restore.zip"
+    create_backup_archive(replacement_database, replacement_uploads, pending)
+
+    real_replace = desktop_backup.os.replace
+
+    def fail_install_and_rollback(source: Path, destination: Path) -> None:
+        source_path = Path(source)
+        if source_path.name == "knowledge" and source_path.parent.name == "staging":
+            raise OSError("simulated failure installing restored uploads")
+        if source_path.name == "previous-uploads":
+            raise OSError("simulated failure restoring original uploads")
+        real_replace(source, destination)
+
+    monkeypatch.setattr(desktop_backup.os, "replace", fail_install_and_rollback)
+
+    with pytest.raises(BackupError, match="Recovery files were preserved"):
+        apply_pending_restore(database, uploads, pending)
+
+    recovery_directories = list(app_data.glob(".blinky-restore-*"))
+    assert len(recovery_directories) == 1
+    preserved_uploads = recovery_directories[0] / "previous-uploads"
+    assert (preserved_uploads / old_name).read_bytes() == b"old knowledge"
+    assert database.is_file()
+    assert pending.is_file()
