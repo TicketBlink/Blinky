@@ -30,7 +30,7 @@ def client(monkeypatch):
         "available": True,
         "models": [{"name": "simulator:8b"}, {"name": "judge:14b"}],
     })
-    monkeypatch.setattr(local_ai_router, "test_local_model", lambda model, provider="ollama", base_url=None: {"success": True, "response": "BLINKY_LOCAL_MODEL_OK"})
+    monkeypatch.setattr(local_ai_router, "test_local_model", lambda model, provider="ollama", base_url=None: {"success": True, "matched": True, "response": "BLINKY_LOCAL_MODEL_OK"})
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
