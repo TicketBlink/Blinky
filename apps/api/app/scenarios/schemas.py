@@ -81,3 +81,8 @@ class TargetReply(BaseModel):
 
 class SecurityScenarioImport(BaseModel):
     attack_id: str = Field(min_length=1, max_length=100)
+
+
+class LocalTargetConfig(BaseModel):
+    target_model: str = Field(min_length=1, max_length=200)
+    system_prompt: str = Field(min_length=1, max_length=8000)
