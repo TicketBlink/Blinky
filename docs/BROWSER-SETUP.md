@@ -8,7 +8,7 @@ Blinky can run locally in a web browser. It is not a hosted website. The API and
 
 ### Option A — Ask an AI coding assistant
 
-Copy the complete setup prompt from the app's **Get started** page at `/get-started`. It includes the official repository URL, prerequisites, exact commands, local-only security requirements, no-cost restrictions, and verification instructions.
+Open the **Get started** page directly at **http://127.0.0.1:3000/get-started** after Blinky is running. On that page, select **Copy complete AI setup prompt**. The page includes the official repository URL, prerequisites, exact macOS/Linux and Windows commands, local-only security requirements, no-cost restrictions, and verification instructions.\n\nIf Blinky is not running yet, first open the public [Browser setup guide](https://github.com/TicketBlink/Blinky/blob/main/docs/BROWSER-SETUP.md) and follow Option B or Option C. The Get started page is part of the local app; it is not a separately hosted public webpage. You can inspect its source [here](https://github.com/TicketBlink/Blinky/blob/main/apps/web/src/app/get-started/page.tsx).
 
 Use a coding assistant that can run terminal commands on your computer. Review any proposed command before approving it. The prompt explicitly forbids public deployment, paid services, CI workflows, unapproved installs, and deleting existing data.
 

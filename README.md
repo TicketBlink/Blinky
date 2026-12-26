@@ -152,4 +152,4 @@ Blinky desktop installers are not yet published. See [Downloads and installation
 
 ## Run Blinky locally
 
-Read [Browser setup](docs/BROWSER-SETUP.md) for a copyable AI-coding-assistant prompt, macOS/Linux and Windows setup commands, step-by-step instructions, and guidance for reusing existing local Ollama, LM Studio, Jan, llama.cpp, and other OpenAI-compatible local models. The same guide is available inside the app at `/get-started`.
+Read [Browser setup](docs/BROWSER-SETUP.md) for a copyable AI-coding-assistant prompt, macOS/Linux and Windows setup commands, step-by-step instructions, and guidance for reusing existing local Ollama, LM Studio, Jan, llama.cpp, and other OpenAI-compatible local models. After starting Blinky, open the in-app [Get started page](http://127.0.0.1:3000/get-started) to copy the complete AI setup prompt. This page is served by your local Blinky instance, not hosted publicly.
