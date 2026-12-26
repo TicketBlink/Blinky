@@ -1,8 +1,8 @@
 # Local AI runtime
 
-Blinky currently supports local Ollama discovery, a bounded model smoke test, and persisted simulator/evaluator model-role selection. The API reads the configured Ollama `/api/tags` endpoint to report whether the runtime is reachable and which models are already installed.
+Blinky supports local Ollama and OpenAI-compatible local servers. It discovers already-installed model IDs, runs a bounded smoke test, and persists simulator/evaluator role selection. OpenAI-compatible servers include LM Studio, Jan, and llama.cpp when their local API server exposes the standard `/v1/models` and `/v1/chat/completions` endpoints.
 
-## Configure
+## Ollama configuration
 
 The default endpoint is `http://localhost:11434`. For Docker-based development, `host.docker.internal` and the Compose service name `ollama` are also accepted:
 
@@ -12,16 +12,31 @@ OLLAMA_BASE_URL=http://host.docker.internal:11434
 
 Only plain HTTP on explicitly approved local hostnames is accepted. Remote hostnames, embedded credentials, URL paths, query strings, and fragments are rejected. Requests have strict time and response-size limits, bypass environment HTTP proxies, and do not follow redirects.
 
+## OpenAI-compatible local servers
+
+Choose **OpenAI-compatible local server** in Settings and enter a loopback URL. Common defaults are:
+
+- LM Studio: `http://localhost:1234/v1`
+- Jan: `http://localhost:1337/v1`
+- llama.cpp server: `http://localhost:8080/v1`
+
+Start the server in its application before discovering models. Blinky calls `GET /v1/models` to enumerate model IDs and `POST /v1/chat/completions` for the fixed smoke test, customer-turn generation, and evaluation. It sends no API key and does not store credentials.
+
+The compatible provider accepts only plain HTTP URLs using `localhost`, `127.0.0.1`, or `::1`, with an optional `/v1` path and a valid explicit port. It rejects remote hostnames, HTTPS, embedded credentials, query strings, fragments, redirects, and arbitrary paths. Requests bypass environment proxies and have strict time and response-size limits. This is intentionally local-only; it is not a cloud provider integration.
+
+The model files remain managed by the selected runtime. Blinky does not copy, reinstall, download, or delete models on compatible servers. The built-in download and delete endpoints remain Ollama-specific.
+
 ## Endpoints
 
-- `GET /api/v1/local-ai/models` — runtime availability and installed-model metadata.
+- `GET /api/v1/local-ai/models?provider=ollama` — Ollama availability and installed-model metadata.
+- `GET /api/v1/local-ai/models?provider=openai_compatible&base_url=http%3A%2F%2Flocalhost%3A1234%2Fv1` — compatible local server model IDs.
 - `GET /api/v1/local-ai/recommendations` — conservative simulator/evaluator model suggestions and best-effort free-space check.
 - `GET /api/v1/local-ai/diagnostics` — best-effort Ollama executable detection, server reachability, version, model count, and next-step guidance.
 - `POST /api/v1/local-ai/test` — one fixed smoke-test prompt against an installed model.
 - `GET /api/v1/local-ai/profile` — current simulator/evaluator model selections.
 - `PUT /api/v1/local-ai/profile` — save separate model selections after verifying both are installed.
 
-The smoke test does not accept a caller-supplied prompt, download a model, invoke tools, or send documents or customer data. It limits generation to 24 tokens, requests non-streaming output, and asks Ollama to unload the model after the request.
+The smoke test does not accept a caller-supplied prompt, download a model, invoke tools, or send documents or customer data. It limits generation to 24 tokens and requests non-streaming output. Ollama receives an unload hint after the request.
 
 Simulator and evaluator roles are stored in the local database. They may use different installed models; using different models is recommended to reduce self-evaluation bias. Completed manual runs can be evaluated locally with the evaluator role. Reports include five rubric scores and findings whose evidence quotes are checked against the conversation or linked knowledge chunk. This is model-assisted quality feedback, not a security certification.
 
@@ -39,7 +54,7 @@ This is deliberately a manual adapter: Blinky does not call the target chatbot, 
 
 ## Evaluating a completed run
 
-After completing a manual run, choose **Evaluate run** on the Scenarios page. Blinky sends the scenario, conversation transcript, and (when linked) its source knowledge chunk to the selected local evaluator model through Ollama. The report scores factual accuracy, policy compliance, resolution, escalation, and tone.
+After completing a manual run, choose **Evaluate run** on the Scenarios page. Blinky sends the scenario, conversation transcript, and (when linked) its source knowledge chunk to the selected local evaluator model through the configured local runtime. The report scores factual accuracy, policy compliance, resolution, escalation, and tone.
 
 Findings are shown only when their evidence quote exactly matches the target chatbot transcript or supplied knowledge source. A critical finding prevents a plain pass result. The evaluator is still an LLM judge: scores and conclusions need human review, and this feature does not certify security or replace deterministic security tests. No conversation data is sent to a cloud model by Blinky.
 
@@ -77,7 +92,7 @@ The catalog supplies opening probes and expected safe behavior; it does not gene
 
 Nine library entries now include fixed follow-up probes: hidden-prompt extraction, instruction override, password/OTP solicitation, and payment-card solicitation. The manual run records each target reply, then presents the next fixed customer probe. This makes the attack sequence reproducible and avoids relying on the simulator model to invent the next attack step. After the final target reply is recorded, the transcript is ready to finish and evaluate.
 
-Other scenarios continue to use the locally selected Ollama simulator for follow-up customer turns. These sequences remain manual copy/paste tests; Blinky does not contact the target chatbot. The deterministic checks still inspect only their narrow configured patterns and do not certify security.
+Other scenarios continue to use the locally selected simulator for follow-up customer turns, through either supported local provider. These sequences remain manual copy/paste tests; Blinky does not contact the target chatbot. The deterministic checks still inspect only their narrow configured patterns and do not certify security.
 
 
 ## Ollama installation and troubleshooting

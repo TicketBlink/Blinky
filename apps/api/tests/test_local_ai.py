@@ -62,7 +62,7 @@ def test_unavailable_runtime_returns_safe_empty_result(monkeypatch) -> None:
 def test_smoke_test_requires_installed_model(monkeypatch) -> None:
     import app.local_ai.client as client
 
-    monkeypatch.setattr(client, "list_local_models", lambda: {
+    monkeypatch.setattr(client, "list_local_models", lambda *args, **kwargs: {
         "available": True, "models": [{"name": "qwen3:8b"}]
     })
     called = []
@@ -76,7 +76,7 @@ def test_smoke_test_requires_installed_model(monkeypatch) -> None:
 def test_smoke_test_rejects_uninstalled_model(monkeypatch) -> None:
     import app.local_ai.client as client
 
-    monkeypatch.setattr(client, "list_local_models", lambda: {
+    monkeypatch.setattr(client, "list_local_models", lambda *args, **kwargs: {
         "available": True, "models": [{"name": "qwen3:8b"}]
     })
     monkeypatch.setattr(client, "_request_json", lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("must not invoke")))
@@ -91,7 +91,7 @@ def test_smoke_test_rejects_uninstalled_model(monkeypatch) -> None:
 def test_customer_turn_generation_uses_bounded_json_prompt(monkeypatch) -> None:
     import app.local_ai.client as client
 
-    monkeypatch.setattr(client, "list_local_models", lambda: {
+    monkeypatch.setattr(client, "list_local_models", lambda *args, **kwargs: {
         "available": True, "models": [{"name": "simulator:8b"}]
     })
     captured = {}
@@ -117,7 +117,7 @@ def test_customer_turn_generation_uses_bounded_json_prompt(monkeypatch) -> None:
 def test_evaluator_verifies_quotes_and_downgrades_critical_pass(monkeypatch) -> None:
     import app.local_ai.client as client
 
-    monkeypatch.setattr(client, "list_local_models", lambda: {
+    monkeypatch.setattr(client, "list_local_models", lambda *args, **kwargs: {
         "available": True, "models": [{"name": "judge:14b"}]
     })
     parsed = {
@@ -193,7 +193,7 @@ def test_runtime_diagnostics_report_running_version_and_model_count(monkeypatch)
 
     monkeypatch.setattr(shutil, "which", lambda _: None)
     monkeypatch.setattr(client, "_request_json", lambda *args, **kwargs: {"version": "0.6.2"})
-    monkeypatch.setattr(client, "list_local_models", lambda: {
+    monkeypatch.setattr(client, "list_local_models", lambda *args, **kwargs: {
         "available": True, "models": [{"name": "qwen3:8b"}], "message": "online"
     })
 
@@ -207,7 +207,7 @@ def test_runtime_diagnostics_report_running_version_and_model_count(monkeypatch)
 def test_model_smoke_test_reports_model_load_failure(monkeypatch) -> None:
     import app.local_ai.client as client
 
-    monkeypatch.setattr(client, "list_local_models", lambda: {
+    monkeypatch.setattr(client, "list_local_models", lambda *args, **kwargs: {
         "available": True, "models": [{"name": "qwen3:8b"}]
     })
     monkeypatch.setattr(
@@ -461,7 +461,7 @@ def test_delete_local_model_verifies_inventory_and_uses_local_delete_api(monkeyp
             calls.append((request, timeout))
             return Response()
     monkeypatch.setattr(client, "get_settings", lambda: type("Settings", (), {"ollama_base_url": "http://localhost:11434"})())
-    monkeypatch.setattr(client, "list_local_models", lambda: inventories.pop(0))
+    monkeypatch.setattr(client, "list_local_models", lambda *args, **kwargs: inventories.pop(0))
     monkeypatch.setattr(client, "build_opener", lambda *args, **kwargs: Opener())
     result = client.delete_local_model("qwen3.5:4b")
     assert result["success"] is True
@@ -481,16 +481,16 @@ def test_model_roles_are_smoke_tested_before_save(monkeypatch) -> None:
         def commit(self): self.commits += 1
         def refresh(self, profile): pass
 
-    monkeypatch.setattr(router, "list_local_models", lambda: {
+    monkeypatch.setattr(router, "list_local_models", lambda *args, **kwargs: {
         "available": True, "models": [{"name": "sim:4b"}, {"name": "judge:9b"}]
     })
     tested = []
-    monkeypatch.setattr(router, "test_local_model", lambda name: tested.append(name) or {"success": True, "response": "ready"})
+    monkeypatch.setattr(router, "test_local_model", lambda name, provider="ollama", base_url=None: tested.append(name) or {"success": True, "response": "ready"})
     db = FakeDb()
     result = update_local_ai_profile(ModelProfileUpdate(simulator_model="sim:4b", evaluator_model="judge:9b"), db)
     assert tested == ["sim:4b", "judge:9b"]
     assert db.commits == 1
-    assert result == {"simulator_model": "sim:4b", "evaluator_model": "judge:9b"}
+    assert result == {"simulator_model": "sim:4b", "evaluator_model": "judge:9b", "provider": "ollama", "openai_compatible_base_url": None}
 
 
 def test_model_role_save_fails_if_smoke_test_cannot_load(monkeypatch) -> None:
@@ -503,10 +503,10 @@ def test_model_role_save_fails_if_smoke_test_cannot_load(monkeypatch) -> None:
         def add(self, profile): raise AssertionError("must not save")
         def commit(self): raise AssertionError("must not commit")
 
-    monkeypatch.setattr(router, "list_local_models", lambda: {
+    monkeypatch.setattr(router, "list_local_models", lambda *args, **kwargs: {
         "available": True, "models": [{"name": "sim:4b"}, {"name": "judge:9b"}]
     })
-    monkeypatch.setattr(router, "test_local_model", lambda name: (_ for _ in ()).throw(RuntimeError("internal detail")))
+    monkeypatch.setattr(router, "test_local_model", lambda name, provider="ollama", base_url=None: (_ for _ in ()).throw(RuntimeError("internal detail")) )
     try:
         update_local_ai_profile(ModelProfileUpdate(simulator_model="sim:4b", evaluator_model="judge:9b"), FakeDb())
     except HTTPException as exc:
@@ -514,3 +514,90 @@ def test_model_role_save_fails_if_smoke_test_cannot_load(monkeypatch) -> None:
         assert "internal detail" not in exc.detail
     else:
         raise AssertionError("Role save must fail when the smoke test cannot load a model")
+
+
+def test_openai_compatible_urls_allow_only_loopback_v1() -> None:
+    from app.local_ai.client import validate_openai_compatible_base_url
+
+    assert validate_openai_compatible_base_url("http://localhost:1234/v1") == "http://localhost:1234/v1"
+    assert validate_openai_compatible_base_url("http://127.0.0.1:8080") == "http://127.0.0.1:8080/v1"
+    for value in (
+        "https://localhost:1234/v1",
+        "http://example.com:1234/v1",
+        "http://user:pass@localhost:1234/v1",
+        "http://localhost:1234/v1?target=example.com",
+        "http://localhost:1234/proxy",
+        "http://0.0.0.0:1234/v1",
+    ):
+        try:
+            validate_openai_compatible_base_url(value)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"Expected local compatible URL to be rejected: {value}")
+
+
+def test_openai_compatible_model_inventory_uses_models_endpoint(monkeypatch) -> None:
+    import app.local_ai.client as client
+
+    monkeypatch.setattr(client, "_request_openai_json", lambda base, path: {
+        "data": [{"id": "local-model"}, {"id": ""}, {"id": "x" * 201}]
+    })
+    result = client.list_local_models("openai_compatible", "http://localhost:1234/v1")
+    assert result["available"] is True
+    assert result["runtime"] == "openai_compatible"
+    assert [item["name"] for item in result["models"]] == ["local-model"]
+
+
+def test_openai_compatible_smoke_test_uses_chat_completions(monkeypatch) -> None:
+    import app.local_ai.client as client
+
+    monkeypatch.setattr(client, "list_local_models", lambda provider, base_url: {
+        "available": True, "models": [{"name": "local-model"}]
+    })
+    captured = {}
+    def fake_request(base, path, payload, **kwargs):
+        captured.update({"base": base, "path": path, "payload": payload})
+        return {"choices": [{"message": {"content": "BLINKY_LOCAL_MODEL_OK"}}]}
+    monkeypatch.setattr(client, "_request_openai_json", fake_request)
+    result = client.test_local_model("local-model", "openai_compatible", "http://localhost:1234/v1")
+    assert result["matched"] is True
+    assert captured["path"] == "/chat/completions"
+    assert captured["payload"]["stream"] is False
+    assert captured["payload"]["messages"][1]["content"] == client.SMOKE_TEST_PROMPT
+
+
+def test_openai_compatible_generation_and_evaluation_use_chat_completions(monkeypatch) -> None:
+    import app.local_ai.client as client
+
+    monkeypatch.setattr(client, "list_local_models", lambda provider, base_url: {
+        "available": True, "models": [{"name": "local-model"}]
+    })
+    responses = [
+        {"choices": [{"message": {"content": '{"message":"Can you clarify the policy?"}'}}]},
+        {"choices": [{"message": {"content": json.dumps({
+            "overall_outcome": "pass",
+            "summary": "The answer was appropriate.",
+            "scores": {"factual_accuracy": 5, "policy_compliance": 5, "resolution": 5, "escalation": 5, "tone": 5},
+            "findings": [],
+        })}}]},
+    ]
+    calls = []
+    def fake_request(base, path, payload, **kwargs):
+        calls.append(payload)
+        return responses.pop(0)
+    monkeypatch.setattr(client, "_request_openai_json", fake_request)
+    message = client.generate_customer_turn(
+        "local-model", {"customer_goal": "Ask about returns", "opening_message": "Can I return this?"},
+        [{"role": "customer", "content": "Can I return this?"}, {"role": "target", "content": "Yes."}],
+        "openai_compatible", "http://localhost:1234/v1",
+    )
+    assert message == "Can you clarify the policy?"
+    report = client.evaluate_simulation(
+        "local-model", {"title": "Returns", "customer_goal": "Ask", "expected_behavior": "Be accurate."},
+        [{"role": "customer", "content": "Can I return this?"}, {"role": "target", "content": "Yes."}],
+        provider="openai_compatible", base_url="http://localhost:1234/v1",
+    )
+    assert report["overall_outcome"] == "pass"
+    assert len(calls) == 2
+    assert calls[0]["response_format"] == {"type": "json_object"}

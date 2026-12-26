@@ -59,7 +59,7 @@ The launcher creates a local SQLite database, applies database migrations, start
 
 ### Local AI
 
-Ollama is separate and is not installed by the launcher. Install it from [ollama.com/download](https://ollama.com/download), start Ollama, then use Blinky's Settings and onboarding screens to discover or download a supported model. Model files can be several gigabytes and are not included in Blinky packages.
+Local AI runtimes are separate and are not installed by the launcher. Blinky can reuse installed models from Ollama or an OpenAI-compatible local server such as LM Studio, Jan, or llama.cpp. Start the runtime, select it in Settings, and discover its installed model IDs. Blinky does not duplicate model files. Built-in model download and delete controls are Ollama-specific; for other runtimes, manage model files in that runtime application. See [Browser setup](BROWSER-SETUP.md).
 
 ### Data and backups
 
@@ -70,7 +70,7 @@ The browser-development launcher stores its local database and uploaded files in
 - **Python not found:** install Python 3.11+ and reopen the terminal.
 - **API dependencies missing:** rerun the pip install command above.
 - **Port 3000 or 8000 already in use:** stop the other process using that port, then restart Blinky.
-- **Ollama unavailable:** Blinky's knowledge and scenario features can be explored, but local AI simulation/evaluation requires Ollama and a compatible downloaded model.
+- **Local AI runtime unavailable:** start the selected Ollama or OpenAI-compatible local server, verify its local address, and use Settings → Discover installed models.
 - **Database migration fails:** keep the entire `local-data/` directory and the terminal error output. Do not delete the database as a first troubleshooting step.
 
 ## Desktop installation instructions (when released)

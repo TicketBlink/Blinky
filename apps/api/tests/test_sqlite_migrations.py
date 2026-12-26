@@ -45,6 +45,9 @@ def test_all_migrations_upgrade_on_sqlite(tmp_path, monkeypatch) -> None:
                 "extraction_error",
             }.issubset(document_columns)
 
+            profile_columns = {column["name"] for column in inspector.get_columns("local_ai_profiles")}
+            assert {"provider", "openai_compatible_base_url"}.issubset(profile_columns)
+
             run_columns = {column["name"] for column in inspector.get_columns("simulation_runs")}
             assert "batch_id" in run_columns
             run_foreign_keys = inspector.get_foreign_keys("simulation_runs")

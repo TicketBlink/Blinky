@@ -10,7 +10,7 @@ The desktop distribution is intended to:
 - Run the interface and API on the same computer.
 - Keep knowledge files and the database in the current user's application-data directory, not inside the installation directory.
 - Use SQLite for the single-user desktop edition; PostgreSQL remains supported for server and advanced deployments.
-- Connect to an Ollama runtime installed separately. Model weights are not bundled in the installer.
+- Connect to an existing Ollama runtime or an OpenAI-compatible local server (such as LM Studio, Jan, or llama.cpp) installed separately. Model weights are not bundled in the installer.
 - Work without Docker, cloud AI credentials, or mandatory paid services.
 
 ## Database portability groundwork
