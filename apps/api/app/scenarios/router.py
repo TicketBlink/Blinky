@@ -442,6 +442,8 @@ def start_local_target_run(run_id: str, payload: LocalTargetConfig, db: DbSessio
         raise HTTPException(status_code=404, detail="Simulation run not found.")
     if run.status != "not_started":
         raise HTTPException(status_code=409, detail="This simulation run has already been started.")
+    if not payload.system_prompt.strip():
+        raise HTTPException(status_code=422, detail="Enter a non-empty target chatbot system prompt.")
     scenario = db.get(TestScenario, run.scenario_id)
     if scenario is None:
         raise HTTPException(status_code=409, detail="The scenario must still exist before starting.")
