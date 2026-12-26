@@ -82,18 +82,31 @@ Do not run the fresh-checkout command over an existing Blinky folder that contai
 
 ## Reuse an existing local AI model
 
-Blinky currently connects to a local Ollama server. If Ollama and a model are already installed:
+Blinky can connect to models you already have running locally. You do not need to download the same model again.
 
+### Ollama
 1. Open/start Ollama before starting Blinky.
-2. Open Blinky's **Settings** or **First-launch setup** page and refresh the checks.
-3. Blinky lists models already installed in the connected Ollama instance.
-4. Choose an installed model for the simulator and evaluator and run the smoke test.
+2. Open **Settings → Local AI runtime** and choose Ollama.
+3. Select **Discover installed models**.
+4. Choose installed models for simulator and evaluator and save the roles.
 
-Blinky does not copy or reinstall those model files. It asks the existing Ollama runtime to use them. A model download is optional and requires a separate explicit confirmation.
+### LM Studio, Jan, llama.cpp and compatible local servers
+These applications can expose an OpenAI-compatible local API. Start the server in the application first, then:
 
-If Ollama is installed but its server is stopped, start Ollama and refresh. If Ollama is installed in a non-standard location, the server can still be detected when reachable at the configured local address; executable detection on PATH is diagnostic only.
+1. Open **Settings → Local AI runtime**.
+2. Choose **OpenAI-compatible local server**.
+3. Enter the local server address. Common defaults:
+   - LM Studio: `http://localhost:1234/v1`
+   - Jan: `http://localhost:1337/v1`
+   - llama.cpp: `http://localhost:8080/v1`
+4. Select **Discover installed models**.
+5. Select the model IDs returned by that server for the simulator and evaluator, then choose **Test & save roles**.
 
-**Other runtimes:** LM Studio, Jan, llama.cpp, and other OpenAI-compatible local servers are not yet supported as model providers. Blinky does not currently import arbitrary model files directly. Support for additional local runtimes should be added as explicit, tested provider integrations rather than asking customers to reinstall a working model.
+Blinky only accepts local loopback HTTP addresses for this provider. Remote hosts, HTTPS endpoints, credentials in URLs, redirects, and arbitrary proxy paths are rejected. No API key is requested or stored. The compatible server must implement the standard `GET /v1/models` and `POST /v1/chat/completions` endpoints. Some applications or configurations may not expose both; Blinky will report that the connection could not be completed.
+
+Blinky does not copy, reinstall, or manage the model files in these applications. Load/download models inside the runtime you already use. Blinky's built-in model download and delete controls remain Ollama-specific; it will not delete models from compatible servers.
+
+Blinky currently does not support importing arbitrary model files directly, or connecting to cloud model APIs.
 
 ## Data, privacy and limitations
 
