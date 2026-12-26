@@ -2,7 +2,7 @@
 
 Blinky supports local Ollama and OpenAI-compatible local servers. It discovers already-installed model IDs, runs a bounded smoke test, and persists simulator/evaluator role selection. OpenAI-compatible servers include LM Studio, Jan, and llama.cpp when their local API server exposes the standard `/v1/models` and `/v1/chat/completions` endpoints.
 
-## Configure
+## Ollama configuration
 
 The default endpoint is `http://localhost:11434`. For Docker-based development, `host.docker.internal` and the Compose service name `ollama` are also accepted:
 
