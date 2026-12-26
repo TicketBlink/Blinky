@@ -85,10 +85,12 @@ def main() -> int:
         print(f"Refusing {target} packaging on {platform.system()}; use a native {expected_host} host.", file=sys.stderr)
         return 2
 
+    created_output = False
     try:
         version = release_version()
         output = ROOT / "release-artifacts" / f"v{version}"
         output.mkdir(parents=True, exist_ok=False)
+        created_output = True
         artifacts = package_macos(output, version) if target == "macos" else package_windows(output, version)
 
         checksum_file = output / "SHA256SUMS.txt"
@@ -97,7 +99,7 @@ def main() -> int:
             encoding="utf-8",
         )
     except (OSError, RuntimeError, subprocess.CalledProcessError, json.JSONDecodeError) as error:
-        if "output" in locals():
+        if created_output:
             shutil.rmtree(output, ignore_errors=True)
         print(f"Release packaging failed: {error}", file=sys.stderr)
         return 1
