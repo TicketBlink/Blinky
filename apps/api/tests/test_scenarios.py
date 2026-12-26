@@ -849,6 +849,9 @@ def test_external_target_batch_prepares_all_runs_atomically_and_requires_authori
     assert started.json()["queued_count"] == 0
     after = client.get("/api/v1/simulation-runs").json()
     prepared = [run for run in after if run["batch_id"] == batch.json()["id"]]
+    batch_runs = client.get(f"/api/v1/simulation-batches/{batch.json()['id']}/runs")
+    assert batch_runs.status_code == 200
+    assert len(batch_runs.json()) == 2
     assert len(prepared) == 2
     assert all(run["status"] == "in_progress" and run["execution_mode"] == "external_target" for run in prepared)
     for run in prepared:
