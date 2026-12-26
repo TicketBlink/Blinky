@@ -16,10 +16,15 @@ function findPython() {
     ? path.join(venvDirectory, "Scripts", "python.exe")
     : path.join(venvDirectory, "bin", "python");
   const candidates = [];
+  let venvStat = null;
+  try {
+    venvStat = lstatSync(venvDirectory);
+  } catch (error) {
+    if (error?.code !== "ENOENT") throw error;
+  }
 
-  if (existsSync(venvDirectory)) {
-    const stat = lstatSync(venvDirectory);
-    if (stat.isSymbolicLink() || !stat.isDirectory() || !existsSync(venvPython)) {
+  if (venvStat) {
+    if (venvStat.isSymbolicLink() || !venvStat.isDirectory() || !existsSync(venvPython)) {
       console.error("The project .venv exists but is not a usable real virtual environment.");
       return null;
     }
