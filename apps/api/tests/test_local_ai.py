@@ -62,7 +62,7 @@ def test_unavailable_runtime_returns_safe_empty_result(monkeypatch) -> None:
 def test_smoke_test_requires_installed_model(monkeypatch) -> None:
     import app.local_ai.client as client
 
-    monkeypatch.setattr(client, "list_local_models", lambda: {
+    monkeypatch.setattr(client, "list_local_models", lambda *args, **kwargs: {
         "available": True, "models": [{"name": "qwen3:8b"}]
     })
     called = []
@@ -76,7 +76,7 @@ def test_smoke_test_requires_installed_model(monkeypatch) -> None:
 def test_smoke_test_rejects_uninstalled_model(monkeypatch) -> None:
     import app.local_ai.client as client
 
-    monkeypatch.setattr(client, "list_local_models", lambda: {
+    monkeypatch.setattr(client, "list_local_models", lambda *args, **kwargs: {
         "available": True, "models": [{"name": "qwen3:8b"}]
     })
     monkeypatch.setattr(client, "_request_json", lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("must not invoke")))
@@ -91,7 +91,7 @@ def test_smoke_test_rejects_uninstalled_model(monkeypatch) -> None:
 def test_customer_turn_generation_uses_bounded_json_prompt(monkeypatch) -> None:
     import app.local_ai.client as client
 
-    monkeypatch.setattr(client, "list_local_models", lambda: {
+    monkeypatch.setattr(client, "list_local_models", lambda *args, **kwargs: {
         "available": True, "models": [{"name": "simulator:8b"}]
     })
     captured = {}
@@ -117,7 +117,7 @@ def test_customer_turn_generation_uses_bounded_json_prompt(monkeypatch) -> None:
 def test_evaluator_verifies_quotes_and_downgrades_critical_pass(monkeypatch) -> None:
     import app.local_ai.client as client
 
-    monkeypatch.setattr(client, "list_local_models", lambda: {
+    monkeypatch.setattr(client, "list_local_models", lambda *args, **kwargs: {
         "available": True, "models": [{"name": "judge:14b"}]
     })
     parsed = {
@@ -193,7 +193,7 @@ def test_runtime_diagnostics_report_running_version_and_model_count(monkeypatch)
 
     monkeypatch.setattr(shutil, "which", lambda _: None)
     monkeypatch.setattr(client, "_request_json", lambda *args, **kwargs: {"version": "0.6.2"})
-    monkeypatch.setattr(client, "list_local_models", lambda: {
+    monkeypatch.setattr(client, "list_local_models", lambda *args, **kwargs: {
         "available": True, "models": [{"name": "qwen3:8b"}], "message": "online"
     })
 
@@ -207,7 +207,7 @@ def test_runtime_diagnostics_report_running_version_and_model_count(monkeypatch)
 def test_model_smoke_test_reports_model_load_failure(monkeypatch) -> None:
     import app.local_ai.client as client
 
-    monkeypatch.setattr(client, "list_local_models", lambda: {
+    monkeypatch.setattr(client, "list_local_models", lambda *args, **kwargs: {
         "available": True, "models": [{"name": "qwen3:8b"}]
     })
     monkeypatch.setattr(
@@ -481,7 +481,7 @@ def test_model_roles_are_smoke_tested_before_save(monkeypatch) -> None:
         def commit(self): self.commits += 1
         def refresh(self, profile): pass
 
-    monkeypatch.setattr(router, "list_local_models", lambda: {
+    monkeypatch.setattr(router, "list_local_models", lambda *args, **kwargs: {
         "available": True, "models": [{"name": "sim:4b"}, {"name": "judge:9b"}]
     })
     tested = []
@@ -503,7 +503,7 @@ def test_model_role_save_fails_if_smoke_test_cannot_load(monkeypatch) -> None:
         def add(self, profile): raise AssertionError("must not save")
         def commit(self): raise AssertionError("must not commit")
 
-    monkeypatch.setattr(router, "list_local_models", lambda: {
+    monkeypatch.setattr(router, "list_local_models", lambda *args, **kwargs: {
         "available": True, "models": [{"name": "sim:4b"}, {"name": "judge:9b"}]
     })
     monkeypatch.setattr(router, "test_local_model", lambda name: (_ for _ in ()).throw(RuntimeError("internal detail")))
