@@ -92,14 +92,30 @@ def generate_ai_scenarios_from_knowledge(db: DbSession):
     profile = db.get(LocalAIProfile, 1)
     if profile is None or not profile.simulator_model:
         raise HTTPException(status_code=409, detail="Choose and save a simulator model in Settings first.")
+    already_generated = select(TestScenario.id).where(
+        TestScenario.source_chunk_id == KnowledgeChunk.id,
+        TestScenario.origin == "ai_generated",
+        TestScenario.status != "archived",
+    ).exists()
     chunks = list(db.scalars(
         select(KnowledgeChunk)
         .join(KnowledgeDocument, KnowledgeDocument.id == KnowledgeChunk.document_id)
-        .where(KnowledgeDocument.processing_status == "completed")
+        .where(
+            KnowledgeDocument.processing_status == "completed",
+            ~already_generated,
+        )
         .order_by(KnowledgeChunk.created_at.asc(), KnowledgeChunk.chunk_index.asc())
         .limit(5)
     ).all())
     if not chunks:
+        any_processed_chunks = db.scalar(
+            select(KnowledgeChunk.id)
+            .join(KnowledgeDocument, KnowledgeDocument.id == KnowledgeChunk.document_id)
+            .where(KnowledgeDocument.processing_status == "completed")
+            .limit(1)
+        )
+        if any_processed_chunks:
+            return []
         raise HTTPException(status_code=409, detail="Upload and process knowledge documents before generating scenarios.")
     try:
         ideas = generate_scenario_ideas(
