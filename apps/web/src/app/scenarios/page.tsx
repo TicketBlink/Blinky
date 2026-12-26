@@ -137,7 +137,7 @@ export default function ScenariosPage() {
   async function evaluateBatch(batch: Batch) {
     if (batchEvaluationBusyId) return;
     const pending = runs.filter(run => run.batch_id === batch.id && run.status === "completed" && ["manual", "local_target", "external_target"].includes(run.execution_mode) && !isRunEvaluated(run));
-    if (!pending.length) { setNotice("No completed, unevaluated manual runs remain in this batch."); return; }
+    if (!pending.length) { setNotice("No completed, unevaluated runs remain in this batch."); return; }
     cancelBatchEvaluation.current = false;
     setBatchEvaluationBusyId(batch.id);
     setBatchEvaluationProgress({ batchId: batch.id, done: 0, total: pending.length });
@@ -177,8 +177,7 @@ export default function ScenariosPage() {
       if (batch.queued_count > 0) {
         await request("/api/v1/simulation-batches/" + batch.id + "/start-external-target", "POST", externalTargetPayload());
       }
-      const allRuns = await request("/api/v1/simulation-runs", "GET") as Run[];
-      const batchRuns = allRuns.filter(run => run.batch_id === batch.id).sort((a, b) => a.created_at.localeCompare(b.created_at));
+      const batchRuns = await request("/api/v1/simulation-batches/" + batch.id + "/runs", "GET") as Run[];
       if (!batchRuns.length) throw new Error("No runs were found for this batch.");
       for (const run of batchRuns) {
         if (cancelExternalBatch.current) break;
