@@ -28,7 +28,14 @@ SETUP
 3. Run the following in the repository root. These commands handle either a fresh clone or an existing official checkout.
 
    macOS/Linux:
-   if [ -d Blinky/.git ]; then cd Blinky && test "$(git remote get-url origin)" = "https://github.com/TicketBlink/Blinky.git" && git status --short; else git clone https://github.com/TicketBlink/Blinky.git && cd Blinky; fi
+   if [ -d Blinky/.git ]; then
+     cd Blinky || exit 1
+     test "$(git remote get-url origin)" = "https://github.com/TicketBlink/Blinky.git" || { echo "Not the official Blinky repository; stopping."; exit 1; }
+     git status --short
+   else
+     git clone https://github.com/TicketBlink/Blinky.git || exit 1
+     cd Blinky || exit 1
+   fi
    npm install
    node scripts/run-python.mjs -m pip install -e "apps/api[dev]"
    npm run start:browser
