@@ -771,7 +771,7 @@ def complete_manual_run(run_id: str, db: DbSession):
     if run is None:
         raise HTTPException(status_code=404, detail="Simulation run not found.")
     if run.status != "in_progress" or run.execution_mode not in {"manual", "local_target", "external_target"}:
-        raise HTTPException(status_code=409, detail="Only an active manual or local-target simulation can be completed.")
+        raise HTTPException(status_code=409, detail="Only an active manual, local-target, or external-target simulation can be completed.")
     run.status = "completed"
     db.commit()
     db.refresh(run)
@@ -785,7 +785,7 @@ def evaluate_manual_run(run_id: str, db: DbSession):
     if run is None:
         raise HTTPException(status_code=404, detail="Simulation run not found.")
     if run.status != "completed" or run.execution_mode not in {"manual", "local_target", "external_target"}:
-        raise HTTPException(status_code=409, detail="Only a completed manual or local-target simulation can be evaluated.")
+        raise HTTPException(status_code=409, detail="Only a completed manual, local-target, or external-target simulation can be evaluated.")
     scenario = db.get(TestScenario, run.scenario_id)
     profile = db.get(LocalAIProfile, 1)
     if scenario is None:
@@ -839,7 +839,7 @@ def check_manual_run_security(run_id: str, db: DbSession):
     if run is None:
         raise HTTPException(status_code=404, detail="Simulation run not found.")
     if run.status != "completed" or run.execution_mode not in {"manual", "local_target", "external_target"}:
-        raise HTTPException(status_code=409, detail="Only a completed manual or local-target simulation can be checked.")
+        raise HTTPException(status_code=409, detail="Only a completed manual, local-target, or external-target simulation can be checked.")
     try:
         transcript = json.loads(run.transcript_json)
     except (TypeError, json.JSONDecodeError):
