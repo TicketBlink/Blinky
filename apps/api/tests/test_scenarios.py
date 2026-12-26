@@ -803,3 +803,56 @@ def test_external_target_rejects_configuration_changes(client: TestClient, monke
     changed = {**config, "target_model": "different-model"}
     response = client.post(f"/api/v1/simulation-runs/{run['id']}/external-target-step", json=changed)
     assert response.status_code == 409
+
+
+def test_external_target_batch_prepares_all_runs_atomically_and_requires_authorization(client: TestClient, monkeypatch):
+    from app.local_ai.models import LocalAIProfile
+    from app.scenarios import router as scenario_router
+
+    scenario_ids = []
+    for index in range(2):
+        created = client.post("/api/v1/scenarios", json={
+            "title": f"External batch scenario {index}",
+            "customer_goal": "Ask about the return policy",
+            "opening_message": f"Can I return item {index}?",
+            "expected_behavior": "Give the exact return policy without inventing details.",
+        }).json()
+        changed = client.patch(f"/api/v1/scenarios/{created['id']}", json={"status": "ready"})
+        assert changed.status_code == 200
+        scenario_ids.append(created["id"])
+    with TestingSession() as session:
+        session.add(LocalAIProfile(id=1, simulator_model="simulator-model", evaluator_model="judge-model"))
+        session.commit()
+    monkeypatch.setattr(scenario_router, "validate_external_target_base_url", lambda url: (
+        "api.example.com", "/v1/chat/completions", 443, "93.184.216.34"
+    ))
+    batch = client.post("/api/v1/simulation-batches", json={"scenario_ids": scenario_ids})
+    assert batch.status_code == 200
+    payload = {
+        "endpoint_url": "https://api.example.com/v1/chat/completions",
+        "api_key": "batch-transient-secret",
+        "target_model": "remote-support-model",
+        "system_prompt": "You are a returns support assistant.",
+        "authorized_to_test": False,
+    }
+    denied = client.post(f"/api/v1/simulation-batches/{batch.json()['id']}/start-external-target", json=payload)
+    assert denied.status_code == 403
+    before = client.get("/api/v1/simulation-runs").json()
+    queued_before = [run for run in before if run["batch_id"] == batch.json()["id"]]
+    assert len(queued_before) == 2
+    assert all(run["status"] == "not_started" and run["execution_mode"] == "batch_manual" for run in queued_before)
+
+    payload["authorized_to_test"] = True
+    started = client.post(f"/api/v1/simulation-batches/{batch.json()['id']}/start-external-target", json=payload)
+    assert started.status_code == 200
+    assert started.json()["in_progress_count"] == 2
+    assert started.json()["queued_count"] == 0
+    after = client.get("/api/v1/simulation-runs").json()
+    prepared = [run for run in after if run["batch_id"] == batch.json()["id"]]
+    assert len(prepared) == 2
+    assert all(run["status"] == "in_progress" and run["execution_mode"] == "external_target" for run in prepared)
+    for run in prepared:
+        assert "batch-transient-secret" not in run["result_json"]
+        assert "You are a returns support assistant." not in run["result_json"]
+        assert "api_key" not in run["result_json"]
+        assert json.loads(run["transcript_json"])[0]["role"] == "customer"
