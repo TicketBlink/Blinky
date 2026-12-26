@@ -388,10 +388,9 @@ def evaluate_simulation(
     if not any(item["role"] == "target" for item in safe_transcript):
         raise ValueError("The simulation has no target chatbot replies to evaluate.")
 
-    settings = get_settings()
     inventory = list_local_models(provider, base_url)
     if not inventory["available"]:
-        raise RuntimeError("Ollama is unavailable.")
+        raise RuntimeError("The selected local AI runtime is unavailable.")
     if not any(model["name"] == model_name for model in inventory["models"]):
         raise ValueError("The selected evaluator model is no longer available in the configured local runtime.")
 
@@ -643,7 +642,7 @@ def delete_local_model(model_name: str) -> dict:
     settings = get_settings()
     inventory = list_local_models()
     if not inventory["available"]:
-        raise RuntimeError("Ollama is unavailable.")
+        raise RuntimeError("The selected local AI runtime is unavailable.")
     if not any(item["name"] == model_name for item in inventory["models"]):
         raise ValueError("The selected model is not installed in the configured Ollama runtime.")
     url = validate_ollama_base_url(settings.ollama_base_url) + "/api/delete"
