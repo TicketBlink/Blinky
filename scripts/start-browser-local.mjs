@@ -8,9 +8,7 @@ const apiDir = path.join(root, "apps", "api");
 const dataDir = path.join(root, "local-data");
 const uploadsDir = path.join(dataDir, "uploads");
 const databasePath = path.join(dataDir, "blinky-browser.sqlite").replaceAll("\\", "/");
-const databaseUrl = process.platform === "win32"
-  ? `sqlite:///${databasePath}`
-  : `sqlite:///${databasePath}`;
+const databaseUrl = `sqlite:///${databasePath}`;
 
 mkdirSync(uploadsDir, { recursive: true });
 
@@ -66,7 +64,13 @@ function stopAll(signal = "SIGTERM") {
   if (stopping) return;
   stopping = true;
   for (const child of children) {
-    if (child.exitCode === null && !child.killed) child.kill(signal);
+    if (child.exitCode !== null || child.killed) continue;
+    if (process.platform === "win32" && child.pid) {
+      // npm.cmd starts a command tree; terminate the tree, not only the shell wrapper.
+      spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" });
+    } else {
+      child.kill(signal);
+    }
   }
 }
 process.on("SIGINT", () => stopAll("SIGINT"));
