@@ -42,13 +42,21 @@ def exactly_one(paths: list[Path], label: str) -> Path:
     return candidates[0]
 
 
+def exactly_one_directory(paths: list[Path], label: str) -> Path:
+    candidates = sorted(path for path in paths if path.is_dir())
+    if len(candidates) != 1:
+        names = ", ".join(str(path) for path in candidates) or "none"
+        raise RuntimeError(f"Expected exactly one {label}; found {len(candidates)}: {names}")
+    return candidates[0]
+
+
 def package_macos(output: Path, version: str) -> list[Path]:
     if platform.system() != "Darwin":
         raise RuntimeError("Build and package macOS releases on macOS.")
     if platform.machine().lower() not in {"arm64", "aarch64"}:
         raise RuntimeError("The initial macOS release target is Apple Silicon (arm64).")
     dmg = exactly_one(list((BUNDLE / "dmg").glob("*.dmg")), "DMG installer")
-    app = exactly_one(list((BUNDLE / "macos").glob("*.app")), "macOS application bundle")
+    app = exactly_one_directory(list((BUNDLE / "macos").glob("*.app")), "macOS application bundle")
     ditto = shutil.which("ditto")
     if not ditto:
         raise RuntimeError("The macOS ditto utility is required to create a faithful .app ZIP.")
