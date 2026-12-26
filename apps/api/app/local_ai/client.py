@@ -264,7 +264,6 @@ def test_local_model(model_name: str, provider: str = "ollama", base_url: str | 
     """Run one fixed, bounded smoke-test prompt against an already-installed local model."""
     if not isinstance(model_name, str) or not model_name.strip() or len(model_name) > 200:
         raise ValueError("Choose a valid installed model.")
-    settings = get_settings()
     inventory = list_local_models(provider, base_url)
     if not inventory["available"]:
         raise RuntimeError("The selected local AI runtime is unavailable.")
