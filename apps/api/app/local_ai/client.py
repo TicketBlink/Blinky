@@ -101,7 +101,12 @@ def generate_external_target_reply(
     transcript: list[dict],
 ) -> str:
     """Call an explicitly authorized external OpenAI-compatible HTTPS endpoint once."""
-    if not isinstance(api_key, str) or not api_key.strip() or len(api_key) > 4096:
+    if (
+        not isinstance(api_key, str)
+        or not api_key.strip()
+        or len(api_key) > 4096
+        or any(ord(char) < 32 or ord(char) == 127 for char in api_key)
+    ):
         raise ValueError("Enter a valid API credential for this request.")
     if not isinstance(model_name, str) or not model_name.strip() or len(model_name) > 200:
         raise ValueError("Enter a valid target model identifier.")
