@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
+import { createServer } from "node:net";
 import { chmodSync, lstatSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
@@ -9,6 +10,32 @@ const dataDir = path.join(root, "local-data");
 const uploadsDir = path.join(dataDir, "uploads");
 const databasePath = path.join(dataDir, "blinky-browser.sqlite").replaceAll("\\", "/");
 const databaseUrl = `sqlite:///${databasePath}`;
+
+async function requireFreeLoopbackPort(port, serviceName) {
+  await new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once("error", (error) => {
+      if (error.code === "EADDRINUSE") {
+        reject(new Error(
+          `Port ${port} is already in use; stop the other ${serviceName} service before starting Blinky.`,
+        ));
+      } else {
+        reject(error);
+      }
+    });
+    server.listen(port, "127.0.0.1", () => {
+      server.close((error) => error ? reject(error) : resolve());
+    });
+  });
+}
+
+try {
+  await requireFreeLoopbackPort(8000, "API");
+  await requireFreeLoopbackPort(3000, "browser interface");
+} catch (error) {
+  console.error(error instanceof Error ? error.message : "Could not verify local browser ports.");
+  process.exit(1);
+}
 
 // Browser mode can contain private knowledge documents and conversation data.
 // Restrict newly created files and tighten existing local-data directories on POSIX.

@@ -69,7 +69,7 @@ The browser-development launcher stores its local database and uploaded files in
 
 - **Python not found:** install Python 3.11+ and reopen the terminal.
 - **API dependencies missing:** rerun the pip install command above.
-- **Port 3000 or 8000 already in use:** stop the other process using that port, then restart Blinky.
+- **Port 3000 or 8000 already in use:** the launcher checks both ports before database migrations and stops with the port number and service name. Stop the other process using that port, then restart Blinky.
 - **Local AI runtime unavailable:** start the selected Ollama or OpenAI-compatible local server, verify its local address, and use Settings → Discover installed models.
 - **Database migration fails:** keep the entire `local-data/` directory and the terminal error output. Do not delete the database as a first troubleshooting step.
 
