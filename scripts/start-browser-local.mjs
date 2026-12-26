@@ -95,6 +95,43 @@ api.on("exit", (code) => {
   }
 });
 
+async function waitForApiReady(child, timeoutMs = 60_000) {
+  const startedAt = Date.now();
+  console.log("Waiting for the local API and database to become ready…");
+  while (Date.now() - startedAt < timeoutMs) {
+    if (child.exitCode !== null || child.signalCode !== null) {
+      throw new Error("The local API stopped before becoming ready. Check the API startup messages above.");
+    }
+    try {
+      const response = await fetch("http://127.0.0.1:8000/ready", {
+        signal: AbortSignal.timeout(1500),
+        headers: { Accept: "application/json" },
+      });
+      if (response.ok) {
+        const payload = await response.json();
+        if (payload?.status === "ready" && payload?.database === "ok") {
+          console.log("Local API and database are ready.");
+          return;
+        }
+      }
+    } catch {
+      // The API may still be starting or applying its lifespan setup.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  throw new Error("The local API did not become ready within 60 seconds. Check the API startup messages and ensure port 8000 is available.");
+}
+
+try {
+  await waitForApiReady(api);
+} catch (error) {
+  console.error(error instanceof Error ? error.message : "The local API did not become ready.");
+  stopAll();
+  process.exitCode = 1;
+  await new Promise((resolve) => api.once("exit", resolve));
+  process.exit(1);
+}
+
 const web = spawn(
   process.platform === "win32" ? "npm.cmd" : "npm",
   ["run", "dev", "--workspace", "@blinky/web", "--", "--hostname", "127.0.0.1"],
