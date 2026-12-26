@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.knowledge.models import KnowledgeChunk, KnowledgeDocument
-from app.local_ai.client import evaluate_simulation, generate_customer_turn
+from app.local_ai.client import evaluate_simulation, generate_customer_turn, generate_scenario_ideas
 from app.local_ai.models import LocalAIProfile
 from app.scenarios.models import SimulationBatch, SimulationRun, TestScenario
 from app.scenarios.schemas import BatchCreate, BatchSecurityCheckSummary, BatchSummary, RunCreate, RunRead, ScenarioCreate, ScenarioRead, ScenarioUpdate, SecurityScenarioImport, TargetReply
@@ -67,6 +67,71 @@ def import_security_attack_scenario(payload: SecurityScenarioImport, db: DbSessi
     db.commit()
     db.refresh(scenario)
     return scenario
+
+
+@router.post("/scenarios/generate-from-knowledge", response_model=list[ScenarioRead], status_code=status.HTTP_201_CREATED)
+def generate_ai_scenarios_from_knowledge(db: DbSession):
+    """Generate up to five source-grounded draft scenarios using the configured local simulator."""
+    profile = db.get(LocalAIProfile, 1)
+    if profile is None or not profile.simulator_model:
+        raise HTTPException(status_code=409, detail="Choose and save a simulator model in Settings first.")
+    chunks = list(db.scalars(
+        select(KnowledgeChunk)
+        .join(KnowledgeDocument, KnowledgeDocument.id == KnowledgeChunk.document_id)
+        .where(KnowledgeDocument.processing_status == "completed")
+        .order_by(KnowledgeChunk.created_at.asc(), KnowledgeChunk.chunk_index.asc())
+        .limit(5)
+    ).all())
+    if not chunks:
+        raise HTTPException(status_code=409, detail="Upload and process knowledge documents before generating scenarios.")
+    try:
+        ideas = generate_scenario_ideas(
+            profile.simulator_model,
+            [{"content": chunk.content} for chunk in chunks],
+            profile.provider or "ollama",
+            profile.openai_compatible_base_url,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except RuntimeError:
+        raise HTTPException(status_code=503, detail="The local simulator could not generate scenario drafts. Check the selected model and try again.") from None
+
+    existing_chunk_ids = set(db.scalars(
+        select(TestScenario.source_chunk_id).where(
+            TestScenario.source_chunk_id.in_([chunk.id for chunk in chunks]),
+            TestScenario.origin == "ai_generated",
+            TestScenario.status != "archived",
+        )
+    ).all())
+    created = []
+    for idea in ideas:
+        source_index = idea["source_index"]
+        source_chunk = chunks[source_index]
+        if source_chunk.id in existing_chunk_ids:
+            continue
+        source_excerpt = source_chunk.content.strip()[:3000]
+        scenario = TestScenario(
+            title=idea["title"][:200],
+            customer_goal=idea["customer_goal"][:4000],
+            opening_message=idea["opening_message"][:4000],
+            expected_behavior=(
+                "Answer only with information supported by the linked source excerpt. "
+                "If the excerpt does not answer the question, say so and follow the business's "
+                "normal escalation process. Do not invent policy details.\n\n"
+                "Grounding source excerpt:\n" + source_excerpt
+            )[:4000],
+            source_document_id=source_chunk.document_id,
+            source_chunk_id=source_chunk.id,
+            origin="ai_generated",
+            status="draft",
+        )
+        db.add(scenario)
+        created.append(scenario)
+        existing_chunk_ids.add(source_chunk.id)
+    db.commit()
+    for scenario in created:
+        db.refresh(scenario)
+    return created
 
 
 @router.post("/scenarios/from-knowledge", response_model=list[ScenarioRead], status_code=status.HTTP_201_CREATED)
