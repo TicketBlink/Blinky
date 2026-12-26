@@ -25,7 +25,7 @@ export default function GetStartedPage() {
     {copied && <div className="message" role="status">{copied === "Clipboard unavailable — select and copy the text manually." ? copied : copied + " copied."}</div>}
     <section className="quality-panel">
       <div className="quality-heading"><div><h2>Option 1 · Let an AI coding assistant set it up</h2><p>Copy the complete prompt into ChatGPT, Claude, Cursor, Windsurf, VS Code or another coding assistant that can use your terminal.</p></div></div>
-      <p>The prompt includes the official repository, prerequisites, commands, local-only security rules, no-cost restrictions and success checks.</p>
+      <p>This copies the same complete setup prompt published in the repository. It works from a fresh computer and guides an AI coding assistant through prerequisites, safe repository setup, dependency installation, local startup, readiness checks, and existing local AI reuse. <a href="https://github.com/TicketBlink/Blinky/blob/main/docs/AI-SETUP-PROMPT.md" target="_blank" rel="noreferrer">View the standalone prompt</a>.</p>
       <button className="primary-button" type="button" onClick={() => void copy("AI setup prompt", vibePrompt)}>Copy complete AI setup prompt</button>
       <details className="scenario-expected"><summary>Preview the prompt</summary><pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{vibePrompt}</pre></details>
     </section>
