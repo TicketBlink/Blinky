@@ -97,6 +97,8 @@ def main() -> int:
             encoding="utf-8",
         )
     except (OSError, RuntimeError, subprocess.CalledProcessError, json.JSONDecodeError) as error:
+        if "output" in locals():
+            shutil.rmtree(output, ignore_errors=True)
         print(f"Release packaging failed: {error}", file=sys.stderr)
         return 1
 
