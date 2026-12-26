@@ -128,7 +128,9 @@ try {
   console.error(error instanceof Error ? error.message : "The local API did not become ready.");
   stopAll();
   process.exitCode = 1;
-  await new Promise((resolve) => api.once("exit", resolve));
+  if (api.exitCode === null && api.signalCode === null) {
+    await new Promise((resolve) => api.once("exit", resolve));
+  }
   process.exit(1);
 }
 
