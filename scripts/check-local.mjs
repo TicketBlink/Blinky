@@ -14,11 +14,9 @@ function findPython() {
   const candidates = process.platform === "win32"
     ? [{ command: "py", prefix: ["-3"] }, { command: "python", prefix: [] }]
     : [{ command: "python3", prefix: [] }, { command: "python", prefix: [] }];
-
   for (const candidate of candidates) {
     const probe = spawnSync(candidate.command, [...candidate.prefix, "--version"], {
-      encoding: "utf8",
-      timeout: 5000,
+      encoding: "utf8", timeout: 5000,
     });
     const match = `${probe.stdout ?? ""} ${probe.stderr ?? ""}`.match(/Python\s+(\d+)\.(\d+)/);
     if (!probe.error && probe.status === 0 && match &&
@@ -54,19 +52,19 @@ function run(label, command, args, options = {}) {
   return true;
 }
 
-let failures = 0;
+const results = [];
+const record = (label, passed) => results.push({ label, passed });
 try {
   console.log("Blinky local verification (no CI, cloud services, or paid tools)");
-  console.log("This command uses installed dependencies only; it does not install or update packages.");
+  console.log("Uses installed dependencies only; does not install or update packages.");
 
   const python = findPython();
   if (!python) {
     console.error("Python 3.11+ is required. Install it and rerun: npm run check:local");
-    process.exitCode = 1;
+    record("Python availability", false);
   } else {
     const pythonRun = (label, args, options = {}) =>
       run(label, python.command, [...python.prefix, ...args], options);
-
     const pythonEnv = {
       ...process.env,
       ENVIRONMENT: "test",
@@ -74,68 +72,74 @@ try {
       UPLOADS_DIRECTORY: uploadsDirectory,
     };
 
-    const steps = [
-      ["Python syntax compilation", () => pythonRun(
-        "Python syntax compilation",
-        ["-m", "compileall", "-q", "app", "migrations", "tests"],
-        { cwd: apiDir },
-      )],
-      ["Backend test suite", () => pythonRun(
-        "Backend test suite",
-        ["-m", "pytest", "-q"],
-        { cwd: apiDir, timeout: 15 * 60 * 1000 },
-      )],
-      ["Fresh SQLite migrations", () => pythonRun(
-        "Fresh SQLite migrations",
-        ["-m", "alembic", "upgrade", "head"],
+    record("Python syntax validation", pythonRun(
+      "Python syntax validation (AST parse; no bytecode files)",
+      ["-c", "import ast,pathlib,sys; files=[p for root in (pathlib.Path('app'),pathlib.Path('migrations'),pathlib.Path('tests')) for p in root.rglob('*.py')]; errors=[];\nfor p in files:\n try: ast.parse(p.read_text(encoding='utf-8'), filename=str(p))\n except (SyntaxError,UnicodeError) as e: errors.append((str(p),e))\nprint(f'Parsed {len(files)} Python files'); [print(f'{p}: {e}',file=sys.stderr) for p,e in errors]; sys.exit(bool(errors))"],
+      { cwd: apiDir },
+    ));
+    record("Backend test suite", pythonRun(
+      "Backend test suite", ["-m", "pytest", "-q"],
+      { cwd: apiDir, timeout: 15 * 60 * 1000 },
+    ));
+    const migrationPassed = pythonRun(
+      "Fresh SQLite migrations", ["-m", "alembic", "upgrade", "head"],
+      { cwd: apiDir, env: pythonEnv },
+    );
+    record("Fresh SQLite migrations", migrationPassed);
+    if (migrationPassed) {
+      record("SQLite migration repeatability", pythonRun(
+        "SQLite migration repeatability", ["-m", "alembic", "upgrade", "head"],
         { cwd: apiDir, env: pythonEnv },
-      )],
-      ["SQLite migration repeatability", () => pythonRun(
-        "SQLite migration repeatability",
-        ["-m", "alembic", "upgrade", "head"],
-        { cwd: apiDir, env: pythonEnv },
-      )],
-      ["Frontend TypeScript check", () => run(
-        "Frontend TypeScript check",
-        process.platform === "win32" ? "npm.cmd" : "npm",
-        ["run", "typecheck:web"],
-      )],
-      ["Frontend production static build", () => run(
-        "Frontend production static build",
-        process.platform === "win32" ? "npm.cmd" : "npm",
-        ["run", "build:web"],
-        { timeout: 15 * 60 * 1000 },
-      )],
-      ["Desktop frontend CSP preparation", () => run(
-        "Desktop frontend CSP preparation",
-        process.execPath,
-        ["scripts/prepare-desktop-frontend.mjs"],
-      )],
-      ["Desktop frontend CSP verification", () => pythonRun(
-        "Desktop frontend CSP verification",
-        ["scripts/verify_desktop_frontend.py"],
-      )],
-    ];
-
-    for (const [label, execute] of steps) {
-      if (!execute()) {
-        failures += 1;
-        break;
-      }
+      ));
+    } else {
+      console.log("SKIP: SQLite migration repeatability (fresh migration failed).");
+      record("SQLite migration repeatability", false);
     }
-    if (failures) process.exitCode = 1;
+  }
+
+  record("Frontend TypeScript check", run(
+    "Frontend TypeScript check",
+    process.platform === "win32" ? "npm.cmd" : "npm",
+    ["run", "typecheck:web"],
+  ));
+  const buildPassed = run(
+    "Frontend production static build",
+    process.platform === "win32" ? "npm.cmd" : "npm",
+    ["run", "build:web"],
+    { timeout: 15 * 60 * 1000 },
+  );
+  record("Frontend production static build", buildPassed);
+
+  if (buildPassed) {
+    record("Desktop frontend CSP preparation", run(
+      "Desktop frontend CSP preparation", process.execPath,
+      ["scripts/prepare-desktop-frontend.mjs"],
+    ));
+    const cspPassed = run(
+      "Desktop frontend CSP verification",
+      [ "scripts/run-python.mjs", "scripts/verify_desktop_frontend.py" ],
+    );
+    record("Desktop frontend CSP verification", cspPassed);
+  } else {
+    console.log("SKIP: CSP preparation and verification (frontend build failed).");
+    record("Desktop frontend CSP preparation", false);
+    record("Desktop frontend CSP verification", false);
   }
 } finally {
   try {
     rmSync(temporaryDirectory, { recursive: true, force: true });
   } catch {
     console.error(`Could not remove temporary verification data: ${temporaryDirectory}`);
-    process.exitCode = 1;
+    record("Temporary data cleanup", false);
   }
 }
 
-if (process.exitCode === 1) {
-  console.error("\nLocal verification stopped after a failure. Fix the reported issue and rerun.");
+console.log("\n=== Verification summary ===");
+for (const item of results) console.log(`${item.passed ? "PASS" : "FAIL/SKIP"}: ${item.label}`);
+const failed = results.filter((item) => !item.passed);
+if (failed.length) {
+  console.error(`\n${failed.length} check(s) failed or were skipped because a prerequisite failed.`);
+  process.exitCode = 1;
 } else {
   console.log("\nAll local verification checks passed.");
 }
