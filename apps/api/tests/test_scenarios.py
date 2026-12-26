@@ -440,3 +440,66 @@ def test_local_ai_scenario_generation_requires_configured_model(client: TestClie
     assert upload.status_code == 201
     response = client.post("/api/v1/scenarios/generate-from-knowledge")
     assert response.status_code == 409
+
+
+def test_knowledge_derived_scenario_cannot_be_marked_ready_without_source(client: TestClient):
+    from app.scenarios.models import TestScenario
+
+    with TestingSession() as session:
+        scenario = TestScenario(
+            title="Imported policy scenario",
+            customer_goal="Check a published policy",
+            opening_message="What is the policy?",
+            expected_behavior="Use the cited source only.",
+            origin="ai_generated",
+            status="draft",
+        )
+        session.add(scenario)
+        session.commit()
+        scenario_id = scenario.id
+
+    response = client.patch(f"/api/v1/scenarios/{scenario_id}", json={"status": "ready"})
+    assert response.status_code == 409
+    assert "no valid source link" in response.json()["detail"]
+
+
+def test_knowledge_derived_scenario_with_missing_source_cannot_be_queued(client: TestClient):
+    from app.scenarios.models import TestScenario
+
+    with TestingSession() as session:
+        scenario = TestScenario(
+            title="Orphaned FAQ scenario",
+            customer_goal="Check a published policy",
+            opening_message="What is the policy?",
+            expected_behavior="Use the cited source only.",
+            origin="knowledge",
+            status="ready",
+        )
+        session.add(scenario)
+        session.commit()
+        scenario_id = scenario.id
+
+    response = client.post("/api/v1/simulation-runs", json={"scenario_id": scenario_id})
+    assert response.status_code == 409
+    assert "no valid source link" in response.json()["detail"]
+
+
+def test_knowledge_derived_scenario_with_missing_source_cannot_enter_batch(client: TestClient):
+    from app.scenarios.models import TestScenario
+
+    with TestingSession() as session:
+        scenario = TestScenario(
+            title="Orphaned AI scenario",
+            customer_goal="Check a published policy",
+            opening_message="What is the policy?",
+            expected_behavior="Use the cited source only.",
+            origin="ai_generated",
+            status="ready",
+        )
+        session.add(scenario)
+        session.commit()
+        scenario_id = scenario.id
+
+    response = client.post("/api/v1/simulation-batches", json={"scenario_ids": [scenario_id]})
+    assert response.status_code == 409
+    assert "no valid source link" in response.json()["detail"]

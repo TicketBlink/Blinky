@@ -18,6 +18,23 @@ router = APIRouter(tags=["scenarios"])
 DbSession = Annotated[Session, Depends(get_db)]
 
 
+def ensure_scenario_ready(scenario: TestScenario, db: Session) -> None:
+    """Require reviewed status and intact provenance for knowledge-derived scenarios."""
+    if scenario.status != "ready":
+        raise HTTPException(status_code=409, detail="Only scenarios marked ready can be queued for a run.")
+    if scenario.origin not in {"knowledge", "ai_generated"}:
+        return
+    if not scenario.source_document_id or not scenario.source_chunk_id:
+        raise HTTPException(status_code=409, detail="This knowledge-derived scenario has no valid source link. Review or recreate it before running.")
+    source_chunk = db.get(KnowledgeChunk, scenario.source_chunk_id)
+    if source_chunk is None or source_chunk.document_id != scenario.source_document_id:
+        raise HTTPException(status_code=409, detail="The scenario's original knowledge source is missing or no longer matches. Review or recreate it before running.")
+    source_document = db.get(KnowledgeDocument, scenario.source_document_id)
+    if source_document is None or source_document.processing_status != "completed":
+        raise HTTPException(status_code=409, detail="The scenario's original knowledge document is not available and fully processed. Review or recreate it before running.")
+
+
+
 @router.get("/scenarios", response_model=list[ScenarioRead])
 def list_scenarios(db: DbSession):
     return list(db.scalars(select(TestScenario).order_by(TestScenario.updated_at.desc())).all())
@@ -189,6 +206,8 @@ def update_scenario(scenario_id: str, payload: ScenarioUpdate, db: DbSession):
     for key, value in payload.model_dump(exclude_unset=True).items():
         if value is not None:
             setattr(scenario, key, value)
+    if scenario.status == "ready":
+        ensure_scenario_ready(scenario, db)
     db.commit()
     db.refresh(scenario)
     return scenario
@@ -215,9 +234,8 @@ def create_simulation_batch(payload: BatchCreate, db: DbSession):
     missing = [scenario_id for scenario_id in payload.scenario_ids if scenario_id not in by_id]
     if missing:
         raise HTTPException(status_code=404, detail="One or more selected scenarios no longer exist.")
-    not_ready = [by_id[scenario_id].title for scenario_id in payload.scenario_ids if by_id[scenario_id].status != "ready"]
-    if not_ready:
-        raise HTTPException(status_code=409, detail="Every scenario in a batch must be reviewed and marked ready.")
+    for scenario_id in payload.scenario_ids:
+        ensure_scenario_ready(by_id[scenario_id], db)
 
     batch = SimulationBatch(requested_count=len(payload.scenario_ids))
     db.add(batch)
@@ -366,8 +384,7 @@ def create_run(payload: RunCreate, db: DbSession):
     scenario = db.get(TestScenario, payload.scenario_id)
     if scenario is None:
         raise HTTPException(status_code=404, detail="Test scenario not found.")
-    if scenario.status != "ready":
-        raise HTTPException(status_code=409, detail="Only scenarios marked ready can be queued for a run.")
+    ensure_scenario_ready(scenario, db)
     run = SimulationRun(scenario_id=scenario.id, status="not_started", execution_mode="not_configured", transcript_json=json.dumps([]))
     db.add(run)
     db.commit()
@@ -387,8 +404,9 @@ def start_manual_run(run_id: str, db: DbSession):
     if run.status != "not_started":
         raise HTTPException(status_code=409, detail="This simulation run has already been started.")
     scenario = db.get(TestScenario, run.scenario_id)
-    if scenario is None or scenario.status != "ready":
-        raise HTTPException(status_code=409, detail="The scenario must still be ready before starting.")
+    if scenario is None:
+        raise HTTPException(status_code=409, detail="The scenario must still exist before starting.")
+    ensure_scenario_ready(scenario, db)
     profile = db.get(LocalAIProfile, 1)
     if profile is None or not profile.simulator_model:
         raise HTTPException(status_code=409, detail="Choose and save a simulator model in Settings before starting.")
