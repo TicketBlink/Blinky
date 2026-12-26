@@ -24,8 +24,8 @@ export default function ScenariosPage() {
   const [batchEvaluationProgress, setBatchEvaluationProgress] = useState<{ batchId: string; done: number; total: number } | null>(null);
   const cancelBatchEvaluation = useRef(false);
   const cancelTargetBatch = useRef(false);
-  const [targetBatchBusyId, setExternalBatchBusyId] = useState("");
-  const [targetBatchProgress, setExternalBatchProgress] = useState<{ batchId: string; done: number; total: number } | null>(null);
+  const [targetBatchBusyId, setTargetBatchBusyId] = useState("");
+  const [targetBatchProgress, setTargetBatchProgress] = useState<{ batchId: string; done: number; total: number } | null>(null);
   const [title, setTitle] = useState("");
   const [goal, setGoal] = useState("");
   const [opening, setOpening] = useState("");
@@ -226,8 +226,8 @@ export default function ScenariosPage() {
       return;
     }
     cancelTargetBatch.current = false;
-    setExternalBatchBusyId(batch.id);
-    setExternalBatchProgress({ batchId: batch.id, done: 0, total: batch.requested_count });
+    setTargetBatchBusyId(batch.id);
+    setTargetBatchProgress({ batchId: batch.id, done: 0, total: batch.requested_count });
     setError(""); setNotice("");
     let completed = 0;
     try {
@@ -238,7 +238,7 @@ export default function ScenariosPage() {
       if (!batchRuns.length) throw new Error("No runs were found for this batch.");
       for (const run of batchRuns) {
         if (cancelTargetBatch.current) break;
-        if (run.status === "completed") { completed += 1; setExternalBatchProgress({ batchId: batch.id, done: completed, total: batch.requested_count }); continue; }
+        if (run.status === "completed") { completed += 1; setTargetBatchProgress({ batchId: batch.id, done: completed, total: batch.requested_count }); continue; }
         if (run.status !== "in_progress" || run.execution_mode !== "external_target") {
           throw new Error("A batch run is not prepared for external target execution. Refresh and inspect the batch before retrying.");
         }
@@ -258,7 +258,7 @@ export default function ScenariosPage() {
           await request("/api/v1/simulation-runs/" + current.id + "/complete", "POST");
         }
         completed += 1;
-        setExternalBatchProgress({ batchId: batch.id, done: completed, total: batch.requested_count });
+        setTargetBatchProgress({ batchId: batch.id, done: completed, total: batch.requested_count });
         await refresh();
       }
       if (cancelTargetBatch.current) setNotice("External batch paused after the current request. Completed conversations are saved; select Resume external batch to continue.");
@@ -267,8 +267,8 @@ export default function ScenariosPage() {
       setError((e instanceof Error ? e.message : "External batch execution stopped.") + " Completed conversations remain saved; resume the batch to continue.");
       await refresh().catch(() => undefined);
     } finally {
-      setExternalBatchBusyId("");
-      setExternalBatchProgress(null);
+      setTargetBatchBusyId("");
+      setTargetBatchProgress(null);
       cancelTargetBatch.current = false;
     }
   }
