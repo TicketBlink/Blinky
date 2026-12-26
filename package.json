@@ -15,7 +15,9 @@
     "desktop:sidecar": "node scripts/run-python.mjs scripts/build-desktop-sidecar.py",
     "desktop:verify-frontend": "node scripts/run-python.mjs scripts/verify_desktop_frontend.py",
     "desktop:doctor": "node scripts/run-python.mjs scripts/desktop-preflight.py",
-    "start:browser": "node scripts/start-browser-local.mjs"
+    "start:browser": "node scripts/start-browser-local.mjs",
+    "desktop:package:macos": "node scripts/run-python.mjs scripts/package-desktop-artifacts.py macos",
+    "desktop:package:windows": "node scripts/run-python.mjs scripts/package-desktop-artifacts.py windows"
   },
   "engines": {
     "node": ">=22.0.0",
