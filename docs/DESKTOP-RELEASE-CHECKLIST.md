@@ -16,7 +16,7 @@ From the repository root:
 
 ```bash
 npm install
-node scripts/run-python.mjs -m pip install -e "apps/api[desktop]"
+npm run setup:desktop
 npm run desktop:doctor
 ```
 
@@ -54,7 +54,7 @@ Run on Windows 10/11 x64 with the required Rust and Tauri build prerequisites in
 
 ```powershell
 npm install
-node scripts/run-python.mjs -m pip install -e "apps/api[desktop]"
+npm run setup:desktop
 npm run desktop:doctor -- --require-sidecar --require-frontend
 npm run desktop:build
 ```
