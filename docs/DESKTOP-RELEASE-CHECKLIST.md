@@ -31,7 +31,7 @@ npm run desktop:doctor -- --require-sidecar --require-frontend
 npm run desktop:build
 ```
 
-Expected deliverable: a Blinky DMG under `apps/desktop/target/release/bundle/dmg/`. Confirm the exact filename from the build output; do not rename or distribute an artifact that has not been tested.
+Expected deliverables: a Blinky DMG under `apps/desktop/target/release/bundle/dmg/` and an application bundle under `apps/desktop/target/release/bundle/macos/`. After the native build succeeds, run `npm run desktop:package:macos` to copy the DMG, create a metadata-preserving ZIP of the `.app` bundle, and write SHA-256 checksums under `release-artifacts/v0.1.0/`. Confirm the files and checksums; do not distribute artifacts that have not been tested.
 
 ### macOS install and runtime checks
 
@@ -59,7 +59,7 @@ npm run desktop:doctor -- --require-sidecar --require-frontend
 npm run desktop:build
 ```
 
-Expected deliverables are under `apps/desktop/target/release/bundle/`, typically in the `nsis` and/or `msi` subdirectories depending on the installed Tauri bundling prerequisites and configured targets. Confirm the exact files produced by the build output.
+Expected Windows setup executable is under `apps/desktop/target/release/bundle/nsis/`. After the native build succeeds, run `npm run desktop:package:windows` to copy the NSIS `.exe` and write its SHA-256 checksum under `release-artifacts/v0.1.0/`. Confirm the exact file and checksum; do not distribute an artifact that has not been tested.
 
 ### Windows install and runtime checks
 
@@ -74,6 +74,10 @@ Expected deliverables are under `apps/desktop/target/release/bundle/`, typically
 - [ ] Reopen the app and confirm normal startup.
 
 Unsigned installers may trigger Microsoft SmartScreen warnings. Do not describe the installer as signed. Code signing is not configured.
+
+## Artifact packaging
+
+The packaging helpers run only on the matching native operating system. They refuse cross-platform packaging and require exactly one expected installer output. macOS packaging creates two downloads: the DMG installer and a ZIP containing the `.app` bundle (not a source-code ZIP). Windows packaging creates the NSIS setup `.exe`. Each platform folder includes `SHA256SUMS.txt`. These helpers collect build outputs; they do not sign, notarize, or validate installers.
 
 ## Cross-platform security and release gates
 
