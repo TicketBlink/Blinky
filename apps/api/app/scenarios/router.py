@@ -383,6 +383,8 @@ def next_customer_turn(run_id: str, payload: TargetReply, db: DbSession):
                 profile.simulator_model,
                 {"customer_goal": scenario.customer_goal, "opening_message": scenario.opening_message},
                 candidate,
+                profile.provider or "ollama",
+                profile.openai_compatible_base_url,
             )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from None
@@ -437,6 +439,8 @@ def evaluate_manual_run(run_id: str, db: DbSession):
             },
             transcript,
             source.content if source else "",
+            profile.provider or "ollama",
+            profile.openai_compatible_base_url,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
