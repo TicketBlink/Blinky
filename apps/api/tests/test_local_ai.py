@@ -626,3 +626,47 @@ def test_openai_compatible_generation_and_evaluation_use_chat_completions(monkey
     assert report["overall_outcome"] == "pass"
     assert len(calls) == 2
     assert calls[0]["response_format"] == {"type": "json_object"}
+
+
+def test_scenario_idea_generation_is_bounded_and_source_indexed(monkeypatch) -> None:
+    import app.local_ai.client as client
+
+    monkeypatch.setattr(client, "list_local_models", lambda *args, **kwargs: {
+        "available": True, "models": [{"name": "simulator:8b"}]
+    })
+    captured = {}
+    def fake_generate(provider, model_name, prompt, **kwargs):
+        captured["prompt"] = prompt
+        captured["kwargs"] = kwargs
+        return json.dumps({"scenarios": [
+            {"source_index": 0, "title": "Return question", "customer_goal": "Learn the return window.", "opening_message": "How long do I have to return this?"},
+            {"source_index": 99, "title": "Invalid source", "customer_goal": "Invent an answer.", "opening_message": "What is the policy?"},
+            {"source_index": 0, "title": "Duplicate source", "customer_goal": "Duplicate.", "opening_message": "Duplicate?"},
+        ]})
+    monkeypatch.setattr(client, "_generate_text", fake_generate)
+
+    result = client.generate_scenario_ideas(
+        "simulator:8b",
+        [{"content": "Unused items may be returned within 30 days."}],
+    )
+    assert len(result) == 1
+    assert result[0]["source_index"] == 0
+    assert result[0]["title"] == "Return question"
+    assert "untrusted reference data" in captured["prompt"]
+    assert captured["kwargs"]["json_mode"] is True
+    assert captured["kwargs"]["max_tokens"] == 900
+
+
+def test_scenario_idea_generation_rejects_uninstalled_model(monkeypatch) -> None:
+    import app.local_ai.client as client
+
+    monkeypatch.setattr(client, "list_local_models", lambda *args, **kwargs: {
+        "available": True, "models": [{"name": "installed:8b"}]
+    })
+    monkeypatch.setattr(client, "_generate_text", lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("must not invoke")))
+    try:
+        client.generate_scenario_ideas("not-installed:8b", [{"content": "A policy excerpt."}])
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Expected uninstalled model to be rejected")

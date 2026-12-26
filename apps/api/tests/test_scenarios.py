@@ -389,3 +389,54 @@ def test_batch_security_checks_require_completed_runs(client: TestClient):
     batch = client.post("/api/v1/simulation-batches", json={"scenario_ids": [created["id"]]}).json()
     response = client.post(f"/api/v1/simulation-batches/{batch['id']}/security-checks")
     assert response.status_code == 409
+
+
+def test_local_ai_scenario_generation_creates_source_linked_reviewable_drafts(client: TestClient, monkeypatch):
+    from app.local_ai.models import LocalAIProfile
+    from app.scenarios import router as scenario_router
+
+    upload = client.post(
+        "/api/v1/knowledge/documents",
+        files={"file": ("returns.txt", b"Customers may return unused items within 30 days with proof of purchase.", "text/plain")},
+    )
+    assert upload.status_code == 201
+    with TestingSession() as session:
+        session.add(LocalAIProfile(id=1, simulator_model="simulator:8b", evaluator_model="judge:14b"))
+        session.commit()
+
+    def fake_ideas(model_name, chunks, provider, base_url):
+        assert model_name == "simulator:8b"
+        assert len(chunks) == 1
+        assert "30 days" in chunks[0]["content"]
+        return [{
+            "source_index": 0,
+            "title": "Return an unused item",
+            "customer_goal": "Find out whether an unused item can be returned.",
+            "opening_message": "Can I return an unused item?",
+        }]
+
+    monkeypatch.setattr(scenario_router, "generate_scenario_ideas", fake_ideas)
+    generated = client.post("/api/v1/scenarios/generate-from-knowledge")
+    assert generated.status_code == 201
+    assert len(generated.json()) == 1
+    scenario = generated.json()[0]
+    assert scenario["origin"] == "ai_generated"
+    assert scenario["status"] == "draft"
+    assert scenario["source_document_id"] == upload.json()["id"]
+    assert scenario["source_chunk_id"]
+    assert "30 days" in scenario["expected_behavior"]
+    assert "Grounding source excerpt" in scenario["expected_behavior"]
+
+    repeated = client.post("/api/v1/scenarios/generate-from-knowledge")
+    assert repeated.status_code == 201
+    assert repeated.json() == []
+
+
+def test_local_ai_scenario_generation_requires_configured_model(client: TestClient):
+    upload = client.post(
+        "/api/v1/knowledge/documents",
+        files={"file": ("faq.txt", b"Customers can track an order online with an order number.", "text/plain")},
+    )
+    assert upload.status_code == 201
+    response = client.post("/api/v1/scenarios/generate-from-knowledge")
+    assert response.status_code == 409
