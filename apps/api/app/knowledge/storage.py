@@ -36,25 +36,29 @@ def validate_file_content(path: Path, extension: str) -> None:
                 names: set[str] = set()
                 for entry in entries:
                     name = entry.filename
-                    archive_path = PurePosixPath(name)
+                    is_directory = entry.is_dir()
+                    checked_name = name[:-1] if is_directory else name
+                    archive_path = PurePosixPath(checked_name)
                     if (
-                        not name
-                        or name.startswith("/")
-                        or "\\" in name
-                        or any(part in {"", ".", ".."} for part in name.split("/"))
+                        not checked_name
+                        or checked_name.startswith("/")
+                        or "\\" in checked_name
+                        or any(part in {"", ".", ".."} for part in checked_name.split("/"))
                         or archive_path.is_absolute()
                     ):
                         raise ValueError("Unsafe archive entry path")
-                    if name in names:
+                    if checked_name in names:
                         raise ValueError("Duplicate archive entry")
-                    names.add(name)
+                    names.add(checked_name)
 
                     unix_mode = entry.external_attr >> 16
                     file_type = unix_mode & 0o170000
                     if file_type not in {0, 0o100000, 0o040000}:
                         raise ValueError("Unsupported archive entry type")
-                    if entry.is_dir() and file_type not in {0, 0o040000}:
+                    if is_directory and file_type not in {0, 0o040000}:
                         raise ValueError("Invalid directory entry")
+                    if not is_directory and file_type == 0o040000:
+                        raise ValueError("Invalid file entry")
                     if entry.flag_bits & 0x1:
                         raise ValueError("Encrypted archive entries are not supported")
                     if entry.file_size > 0 and entry.file_size / max(entry.compress_size, 1) > MAX_DOCX_COMPRESSION_RATIO:
