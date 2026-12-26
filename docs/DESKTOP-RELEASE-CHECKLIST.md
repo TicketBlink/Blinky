@@ -20,7 +20,7 @@ node scripts/run-python.mjs -m pip install -e "apps/api[desktop]"
 npm run desktop:doctor
 ```
 
-Do not treat the doctor output as a substitute for a successful native build.
+For a one-command native build, use `bash scripts/build-release-macos.sh` on Apple Silicon macOS or `powershell -ExecutionPolicy Bypass -File scripts/build-release-windows.ps1` on Windows x64. These scripts install dependencies, run the preflight, clear only previous bundle outputs, build, and package the platform artifacts. Do not treat the doctor output as a substitute for a successful native build.
 
 ## macOS (Apple Silicon first)
 

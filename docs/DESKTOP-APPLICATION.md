@@ -79,3 +79,8 @@ The Tauri production build runs `scripts/prepare-desktop-frontend.mjs` after the
 The workspace links to a guided setup page. It checks the bundled local API, detects the operating system, CPU architecture, logical CPU count, and (where the operating system exposes it) total system memory. These facts are used only for conservative starting guidance; they are not sent to a cloud service.
 
 Memory tiers are intentionally approximate. System RAM is not the same as available GPU memory, and model requirements vary with quantization, context length, architecture, and concurrent applications. The recommendation never guarantees that a model will load. Users must install Ollama separately, then use Blinky's explicit model-download flow or an existing local model and run the bounded model smoke test. Model downloads require user confirmation and are never automatic.
+
+
+## One-command native release builds
+
+After checking out the exact release commit, use `bash scripts/build-release-macos.sh` on Apple Silicon macOS or `powershell -ExecutionPolicy Bypass -File scripts/build-release-windows.ps1` on Windows x64. Each script installs the required JavaScript and Python desktop dependencies, runs the local preflight, removes only old Tauri installer bundle outputs, performs the native Tauri build, and collects the installer artifacts plus SHA-256 checksums. These scripts do not sign or notarize installers and do not replace the clean-machine installation and security checks in `docs/DESKTOP-RELEASE-CHECKLIST.md`.
