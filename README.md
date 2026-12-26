@@ -94,7 +94,7 @@ The current repository is organized as:
 
 The local browser version can be run from source on macOS, Windows, and Linux. It is intended for local evaluation and development, not public hosting or production multi-user use.
 
-- **[Run Blinky in your browser](docs/BROWSER-SETUP.md)** — copy a complete AI-coding-assistant setup prompt, use one combined command, or follow the manual steps.
+- **[Complete AI setup prompt](docs/AI-SETUP-PROMPT.md)** — copy this prompt into an AI coding assistant before Blinky is installed; it guides the full local setup from prerequisites through startup verification.\n- **[Run Blinky in your browser](docs/BROWSER-SETUP.md)** — one combined command or step-by-step installation instructions.
 - **[Downloads and installation](docs/DOWNLOADS-AND-INSTALLATION.md)** — current desktop installer status and installation guidance.
 - **[Local AI setup](docs/LOCAL-AI.md)** — reuse an existing Ollama, LM Studio, Jan, or llama.cpp model.
 
