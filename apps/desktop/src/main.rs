@@ -191,7 +191,7 @@ fn wait_for_api(child: &mut Child, stdout: ChildStdout, token: &str) -> Result<u
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {
                 if Instant::now() >= startup_deadline {
-                    return Err("The local API did not report a listening port within 20 seconds.".to_string());
+                    return Err("The local API did not report a listening port within 120 seconds.".to_string());
                 }
             }
             Err(mpsc::RecvTimeoutError::Disconnected) => {
