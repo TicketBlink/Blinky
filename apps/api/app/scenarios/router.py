@@ -281,6 +281,20 @@ def create_simulation_batch(payload: BatchCreate, db: DbSession):
     }
 
 
+@router.get("/simulation-batches/{batch_id}/runs", response_model=list[RunRead])
+def list_simulation_batch_runs(batch_id: str, db: DbSession):
+    """Return only the bounded run set belonging to one batch."""
+    batch = db.get(SimulationBatch, batch_id)
+    if batch is None:
+        raise HTTPException(status_code=404, detail="Simulation batch not found.")
+    return list(db.scalars(
+        select(SimulationRun)
+        .where(SimulationRun.batch_id == batch_id)
+        .order_by(SimulationRun.created_at.asc())
+        .limit(100)
+    ).all())
+
+
 @router.get("/simulation-batches", response_model=list[BatchSummary])
 def list_simulation_batches(db: DbSession):
     """Return bounded summaries for the 50 most recent batches."""
@@ -342,7 +356,7 @@ def start_external_target_batch(batch_id: str, payload: ExternalTargetConfig, db
         raise HTTPException(status_code=404, detail="Simulation batch not found.")
     if payload.authorized_to_test is not True:
         raise HTTPException(status_code=403, detail="Explicit authorization to test this endpoint is required.")
-    if not payload.api_key.strip() or not payload.system_prompt.strip():
+    if not payload.api_key.strip() or not payload.system_prompt.strip() or not payload.target_model.strip():
         raise HTTPException(status_code=422, detail="Enter an API credential and system prompt.")
     try:
         hostname, endpoint_path, port, _ = validate_external_target_base_url(payload.endpoint_url)
