@@ -27,7 +27,7 @@ Install JavaScript dependencies and the optional desktop Python packaging depend
 
 ```bash
 npm install
-node scripts/run-python.mjs -m pip install -e "apps/api[desktop]"
+npm run setup:desktop
 ```
 
 The Tauri hooks automatically locate Python 3.11 or newer and build the API sidecar on the target operating system. The launcher checks `python3` then `python` on macOS, and `py -3` then `python` on Windows. You can also build it explicitly with:
