@@ -348,6 +348,70 @@ def list_simulation_batches(db: DbSession):
     ]
 
 
+@router.post("/simulation-batches/{batch_id}/start-local-target", response_model=BatchSummary)
+def start_local_target_batch(batch_id: str, payload: LocalTargetConfig, db: DbSession):
+    """Prepare every queued run in a batch for a selected, already-installed local target model."""
+    batch = db.get(SimulationBatch, batch_id)
+    if batch is None:
+        raise HTTPException(status_code=404, detail="Simulation batch not found.")
+    if not payload.system_prompt.strip() or not payload.target_model.strip():
+        raise HTTPException(status_code=422, detail="Enter a target model and system prompt.")
+    profile = db.get(LocalAIProfile, 1)
+    if profile is None or not profile.simulator_model:
+        raise HTTPException(status_code=409, detail="Choose and save a local simulator model in Settings before starting.")
+    inventory = list_local_models(profile.provider or "ollama", profile.openai_compatible_base_url)
+    if not inventory["available"]:
+        raise HTTPException(status_code=503, detail="The configured local AI runtime is unavailable.")
+    if not any(item["name"] == payload.target_model for item in inventory["models"]):
+        raise HTTPException(status_code=422, detail="The target model must already be installed in the configured local runtime.")
+    queued_runs = list(db.scalars(
+        select(SimulationRun)
+        .where(SimulationRun.batch_id == batch_id, SimulationRun.status == "not_started")
+        .order_by(SimulationRun.created_at.asc())
+    ).all())
+    if not queued_runs:
+        raise HTTPException(status_code=409, detail="This batch has no queued runs. Resume its already-started local runs instead.")
+    prepared = []
+    for run in queued_runs:
+        if run.execution_mode != "batch_manual":
+            raise HTTPException(status_code=409, detail="A queued batch run has an unexpected execution mode.")
+        scenario = db.get(TestScenario, run.scenario_id)
+        if scenario is None:
+            raise HTTPException(status_code=409, detail="A scenario in this batch no longer exists.")
+        ensure_scenario_ready(scenario, db)
+        prepared.append((run, scenario))
+    prompt_hash = hashlib.sha256(payload.system_prompt.strip().encode("utf-8")).hexdigest()
+    for run, scenario in prepared:
+        run.status = "in_progress"
+        run.execution_mode = "local_target"
+        run.result_json = json.dumps({
+            "target_session": {
+                "provider": profile.provider or "ollama",
+                "base_url": profile.openai_compatible_base_url,
+                "model": payload.target_model,
+                "system_prompt_sha256": prompt_hash,
+            }
+        })
+        run.transcript_json = json.dumps(
+            [{"role": "customer", "content": scenario.opening_message}],
+            ensure_ascii=False,
+        )
+    db.commit()
+    db.refresh(batch)
+    return {
+        "id": batch.id,
+        "requested_count": batch.requested_count,
+        "queued_count": 0,
+        "in_progress_count": len(prepared),
+        "completed_count": 0,
+        "evaluated_count": 0,
+        "security_checked_count": 0,
+        "security_failed_count": 0,
+        "security_not_tested_count": 0,
+        "created_at": batch.created_at,
+    }
+
+
 @router.post("/simulation-batches/{batch_id}/start-external-target", response_model=BatchSummary)
 def start_external_target_batch(batch_id: str, payload: ExternalTargetConfig, db: DbSession):
     """Prepare every queued run in a batch for explicitly authorized external target execution."""
