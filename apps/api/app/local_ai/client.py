@@ -55,7 +55,7 @@ def validate_external_target_base_url(value: str) -> tuple[str, str, int, str]:
         or not parsed.path.startswith("/")
         or parsed.path.endswith("/")
         or not parsed.path.isascii()
-        or any(ord(char) < 33 or char == "\\\\" for char in parsed.path)
+        or any(ord(char) < 33 or char == "\\" for char in parsed.path)
     ):
         raise ValueError("Use an HTTPS endpoint on port 443, with a path and no credentials, query, or fragment.")
     try:
