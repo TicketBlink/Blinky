@@ -11,7 +11,7 @@ Blinky supports an optional external target adapter for OpenAI-compatible chat-c
 5. Create a run and select **Start authorized HTTPS test**.
 6. Open the run and select **Send conversation to external target & continue**. Repeat until the conversation is complete, then finish, evaluate, and run security checks.
 
-The endpoint must expose an OpenAI-compatible `POST` chat-completions interface. The API credential is entered again if the page is refreshed.
+The endpoint must expose an OpenAI-compatible `POST` chat-completions interface. Endpoint details, model, API credential and system prompt are held only in the open page; re-enter them after a refresh or restart.
 
 ## Run a batch
 
