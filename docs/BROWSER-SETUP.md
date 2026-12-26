@@ -54,7 +54,7 @@ Do not run the fresh-checkout command over an existing Blinky folder that contai
    git clone https://github.com/TicketBlink/Blinky.git
    ```
 
-5. Enter the project folder (skip cloning if you already have the official checkout):
+5. Enter the project folder (skip this step if your terminal is already in the repository root; skip cloning if you already have the official checkout):
 
    ```bash
    cd Blinky
