@@ -237,9 +237,11 @@ async function waitForWebReady(child, timeoutMs = 120_000) {
         headers: { Accept: "text/html" },
       });
       if (response.ok) {
+        await response.body?.cancel();
         console.log("Browser interface is ready.");
         return;
       }
+      await response.body?.cancel();
     } catch {
       // The frontend may still be compiling its first page.
     }
