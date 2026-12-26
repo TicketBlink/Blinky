@@ -573,6 +573,21 @@ def test_local_target_run_advances_locally_and_completes(client: TestClient, mon
     )
     assert started.status_code == 200
     assert started.json()["execution_mode"] == "local_target"
+    saved_configuration = __import__("json").loads(started.json()["result_json"])
+    assert saved_configuration["target_session"]["model"] == "target-model"
+    assert "system_prompt_sha256" in saved_configuration["target_session"]
+    assert "You are a returns support assistant." not in started.json()["result_json"]
+
+    mismatched = client.post(
+        f"/api/v1/simulation-runs/{run['id']}/local-target-step",
+        json={"target_model": "different-model", "system_prompt": "You are a returns support assistant."},
+    )
+    assert mismatched.status_code == 409
+    mismatched_prompt = client.post(
+        f"/api/v1/simulation-runs/{run['id']}/local-target-step",
+        json={"target_model": "target-model", "system_prompt": "A different system prompt."},
+    )
+    assert mismatched_prompt.status_code == 409
 
     advanced = client.post(
         f"/api/v1/simulation-runs/{run['id']}/local-target-step",
