@@ -55,7 +55,7 @@ For the simplest guided instructions, open the in-app Get started page after sta
 
 7. Open [http://127.0.0.1:3000](http://127.0.0.1:3000).
 
-The launcher creates a local SQLite database, applies database migrations, starts the API on loopback address `127.0.0.1:8000`, and starts the browser interface on `127.0.0.1:3000`. It binds to loopback rather than exposing the development server to the local network. Keep the terminal open while using Blinky. Press Ctrl+C in that terminal to stop both services.
+The launcher creates a local SQLite database, applies database migrations, starts the API on loopback address `127.0.0.1:8000`, and starts the browser interface on `127.0.0.1:3000`. It binds to loopback rather than exposing the development server to the local network. The launcher waits for both the API/database and the browser page to respond before printing the ready message; it stops with an error if either service fails to start. Keep the terminal open while using Blinky. Press Ctrl+C in that terminal to stop both services.
 
 ### Local AI
 
