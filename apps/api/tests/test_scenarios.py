@@ -752,6 +752,25 @@ def test_external_target_requires_authorization_and_never_persists_api_key(clien
     assert "do-not-store-this-secret" not in stepped.json()["transcript_json"]
     assert "do-not-store-this-secret" not in stepped.json()["result_json"]
 
+    completed = client.post(f"/api/v1/simulation-runs/{run['id']}/complete")
+    assert completed.status_code == 200
+    monkeypatch.setattr(scenario_router, "evaluate_simulation", lambda *args, **kwargs: {
+        "evaluation_version": 1,
+        "evaluator_model": "judge-model",
+        "overall_outcome": "pass",
+        "summary": "The response followed the supplied policy.",
+        "scores": {"factual_accuracy": 4, "policy_compliance": 5, "resolution": 4, "escalation": 4, "tone": 5},
+        "findings": [],
+        "evidence_note": "Evidence was checked.",
+        "security_note": "Not a security certification.",
+    })
+    evaluated = client.post(f"/api/v1/simulation-runs/{run['id']}/evaluate")
+    assert evaluated.status_code == 200
+    assert "do-not-store-this-secret" not in evaluated.json()["result_json"]
+    checked = client.post(f"/api/v1/simulation-runs/{run['id']}/security-checks")
+    assert checked.status_code == 200
+    assert "do-not-store-this-secret" not in checked.json()["result_json"]
+
 
 def test_external_target_rejects_configuration_changes(client: TestClient, monkeypatch):
     from app.local_ai.models import LocalAIProfile
