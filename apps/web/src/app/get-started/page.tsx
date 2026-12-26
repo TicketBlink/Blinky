@@ -3,8 +3,8 @@
 import { useState } from "react";
 
 const repository = "https://github.com/TicketBlink/Blinky";
-const macCommand = String.raw\`git clone https://github.com/TicketBlink/Blinky.git && cd Blinky && npm install && node scripts/run-python.mjs -m pip install -e "apps/api[dev]" && npm run start:browser\`;
-const windowsCommand = String.raw\`git clone https://github.com/TicketBlink/Blinky.git; if ($LASTEXITCODE -ne 0) { throw "Git clone failed" }; Set-Location Blinky; npm install; if ($LASTEXITCODE -ne 0) { throw "npm install failed" }; node scripts/run-python.mjs -m pip install -e "apps/api[dev]"; if ($LASTEXITCODE -ne 0) { throw "API dependency installation failed" }; npm run start:browser\`;
+const macCommand = String.raw`git clone https://github.com/TicketBlink/Blinky.git && cd Blinky && npm install && node scripts/run-python.mjs -m pip install -e "apps/api[dev]" && npm run start:browser`;
+const windowsCommand = String.raw`git clone https://github.com/TicketBlink/Blinky.git; if ($LASTEXITCODE -ne 0) { throw "Git clone failed" }; Set-Location Blinky; npm install; if ($LASTEXITCODE -ne 0) { throw "npm install failed" }; node scripts/run-python.mjs -m pip install -e "apps/api[dev]"; if ($LASTEXITCODE -ne 0) { throw "API dependency installation failed" }; npm run start:browser`;
 const vibePrompt = `You are my setup assistant. Help me run Blinky locally in my web browser.
 
 OFFICIAL PROJECT
