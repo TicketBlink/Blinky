@@ -8,10 +8,10 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.knowledge.models import KnowledgeChunk, KnowledgeDocument
-from app.local_ai.client import evaluate_simulation, generate_customer_turn, generate_local_target_reply, generate_scenario_ideas, list_local_models
+from app.local_ai.client import evaluate_simulation, generate_customer_turn, generate_external_target_reply, generate_local_target_reply, generate_scenario_ideas, list_local_models, validate_external_target_base_url
 from app.local_ai.models import LocalAIProfile
 from app.scenarios.models import SimulationBatch, SimulationRun, TestScenario
-from app.scenarios.schemas import BatchCreate, BatchSecurityCheckSummary, BatchSummary, RunCreate, RunRead, ScenarioCreate, ScenarioRead, ScenarioUpdate, SecurityScenarioImport, TargetReply, LocalTargetConfig
+from app.scenarios.schemas import BatchCreate, BatchSecurityCheckSummary, BatchSummary, RunCreate, RunRead, ScenarioCreate, ScenarioRead, ScenarioUpdate, SecurityScenarioImport, TargetReply, LocalTargetConfig, ExternalTargetConfig
 from app.scenarios.security_checks import run_deterministic_security_checks
 from app.scenarios.security_library import get_security_attack_scenario, list_security_attack_scenarios
 
@@ -565,6 +565,144 @@ def advance_local_target_run(run_id: str, payload: LocalTargetConfig, db: DbSess
     return run
 
 
+@router.post("/simulation-runs/{run_id}/start-external-target", response_model=RunRead)
+def start_external_target_run(run_id: str, payload: ExternalTargetConfig, db: DbSession):
+    """Start an explicitly authorized test against an OpenAI-compatible HTTPS endpoint."""
+    run = db.get(SimulationRun, run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Simulation run not found.")
+    if run.status != "not_started":
+        raise HTTPException(status_code=409, detail="This simulation run has already been started.")
+    if payload.authorized_to_test is not True:
+        raise HTTPException(status_code=403, detail="Explicit authorization to test this endpoint is required.")
+    if not payload.system_prompt.strip() or not payload.api_key.strip():
+        raise HTTPException(status_code=422, detail="Enter a system prompt and API credential.")
+    try:
+        hostname, endpoint_path, port, _ = validate_external_target_base_url(payload.endpoint_url)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    scenario = db.get(TestScenario, run.scenario_id)
+    if scenario is None:
+        raise HTTPException(status_code=409, detail="The scenario must still exist before starting.")
+    ensure_scenario_ready(scenario, db)
+    profile = db.get(LocalAIProfile, 1)
+    if profile is None or not profile.simulator_model:
+        raise HTTPException(status_code=409, detail="Choose and save a simulator model in Settings before starting.")
+    run.status = "in_progress"
+    run.execution_mode = "external_target"
+    # The API key and full system prompt are deliberately never persisted.
+    run.result_json = json.dumps({
+        "target_session": {
+            "endpoint_url": payload.endpoint_url.strip(),
+            "hostname": hostname,
+            "endpoint_path": endpoint_path,
+            "port": port,
+            "model": payload.target_model.strip(),
+            "system_prompt_sha256": hashlib.sha256(payload.system_prompt.strip().encode("utf-8")).hexdigest(),
+            "authorization_confirmed": True,
+        }
+    })
+    run.transcript_json = json.dumps([{"role": "customer", "content": scenario.opening_message}], ensure_ascii=False)
+    db.commit()
+    db.refresh(run)
+    return run
+
+
+@router.post("/simulation-runs/{run_id}/external-target-step", response_model=RunRead)
+def advance_external_target_run(run_id: str, payload: ExternalTargetConfig, db: DbSession):
+    """Advance one explicitly authorized external target exchange; credentials are request-only."""
+    run = db.get(SimulationRun, run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Simulation run not found.")
+    if run.status != "in_progress" or run.execution_mode != "external_target":
+        raise HTTPException(status_code=409, detail="Only an active external-target run can be advanced.")
+    if payload.authorized_to_test is not True:
+        raise HTTPException(status_code=403, detail="Explicit authorization to test this endpoint is required.")
+    scenario = db.get(TestScenario, run.scenario_id)
+    profile = db.get(LocalAIProfile, 1)
+    if scenario is None or profile is None or not profile.simulator_model:
+        raise HTTPException(status_code=409, detail="The scenario or saved simulator profile is unavailable.")
+    try:
+        saved_result = json.loads(run.result_json or "{}")
+    except (TypeError, json.JSONDecodeError):
+        raise HTTPException(status_code=500, detail="The stored external-target configuration is invalid.") from None
+    target_session = saved_result.get("target_session") if isinstance(saved_result, dict) else None
+    if not isinstance(target_session, dict):
+        raise HTTPException(status_code=409, detail="This external-target run has no valid saved configuration.")
+    prompt_hash = hashlib.sha256(payload.system_prompt.strip().encode("utf-8")).hexdigest()
+    if (
+        target_session.get("endpoint_url") != payload.endpoint_url.strip()
+        or target_session.get("model") != payload.target_model.strip()
+        or target_session.get("system_prompt_sha256") != prompt_hash
+    ):
+        raise HTTPException(status_code=409, detail="The endpoint, target model, or system prompt differs from the configuration used to start this run.")
+    try:
+        hostname, endpoint_path, port, _ = validate_external_target_base_url(payload.endpoint_url)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    if (hostname, endpoint_path, port) != (
+        target_session.get("hostname"), target_session.get("endpoint_path"), target_session.get("port")
+    ):
+        raise HTTPException(status_code=409, detail="The external endpoint configuration has changed.")
+    try:
+        transcript = json.loads(run.transcript_json)
+    except (TypeError, json.JSONDecodeError):
+        raise HTTPException(status_code=500, detail="The stored simulation transcript is invalid.") from None
+    if not isinstance(transcript, list) or not transcript or len(transcript) >= MAX_RUN_TRANSCRIPT_MESSAGES:
+        raise HTTPException(status_code=409, detail="This simulation has reached its turn limit.")
+    if any(
+        not isinstance(item, dict)
+        or item.get("role") not in {"customer", "target"}
+        or not isinstance(item.get("content"), str)
+        or not item["content"].strip()
+        or len(item["content"]) > 4000
+        for item in transcript
+    ) or sum(len(item["content"]) for item in transcript) > 24000:
+        raise HTTPException(status_code=500, detail="The stored simulation transcript is invalid.")
+    customer_count = sum(item.get("role") == "customer" for item in transcript)
+    if customer_count < 1 or customer_count > 12:
+        raise HTTPException(status_code=409, detail="The stored customer-turn count is outside the allowed limits.")
+
+    if transcript[-1].get("role") == "customer":
+        try:
+            target_reply = generate_external_target_reply(
+                payload.endpoint_url, payload.api_key, payload.target_model,
+                payload.system_prompt, transcript,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
+        except RuntimeError:
+            raise HTTPException(status_code=502, detail="The external target endpoint could not complete the request safely. Check the endpoint, credential, model and provider limits.") from None
+        transcript.append({"role": "target", "content": target_reply})
+        run.transcript_json = json.dumps(transcript, ensure_ascii=False)
+        db.commit()
+        db.refresh(run)
+        if customer_count >= 12:
+            return run
+    elif transcript[-1].get("role") != "target":
+        raise HTTPException(status_code=409, detail="The stored transcript is not ready for an external target step.")
+
+    if customer_count >= 12:
+        return run
+    try:
+        customer_message = generate_customer_turn(
+            profile.simulator_model,
+            {"customer_goal": scenario.customer_goal, "opening_message": scenario.opening_message},
+            transcript,
+            profile.provider or "ollama",
+            profile.openai_compatible_base_url,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except RuntimeError:
+        raise HTTPException(status_code=503, detail="The local simulator could not generate the next customer turn. The external target reply has been saved; retry to continue.") from None
+    transcript.append({"role": "customer", "content": customer_message})
+    run.transcript_json = json.dumps(transcript, ensure_ascii=False)
+    db.commit()
+    db.refresh(run)
+    return run
+
+
 @router.post("/simulation-runs/{run_id}/customer-turn", response_model=RunRead)
 def next_customer_turn(run_id: str, payload: TargetReply, db: DbSession):
     """Record a pasted target reply and generate the next customer turn locally."""
@@ -632,7 +770,7 @@ def complete_manual_run(run_id: str, db: DbSession):
     run = db.get(SimulationRun, run_id)
     if run is None:
         raise HTTPException(status_code=404, detail="Simulation run not found.")
-    if run.status != "in_progress" or run.execution_mode not in {"manual", "local_target"}:
+    if run.status != "in_progress" or run.execution_mode not in {"manual", "local_target", "external_target"}:
         raise HTTPException(status_code=409, detail="Only an active manual or local-target simulation can be completed.")
     run.status = "completed"
     db.commit()
@@ -646,7 +784,7 @@ def evaluate_manual_run(run_id: str, db: DbSession):
     run = db.get(SimulationRun, run_id)
     if run is None:
         raise HTTPException(status_code=404, detail="Simulation run not found.")
-    if run.status != "completed" or run.execution_mode not in {"manual", "local_target"}:
+    if run.status != "completed" or run.execution_mode not in {"manual", "local_target", "external_target"}:
         raise HTTPException(status_code=409, detail="Only a completed manual or local-target simulation can be evaluated.")
     scenario = db.get(TestScenario, run.scenario_id)
     profile = db.get(LocalAIProfile, 1)
@@ -700,7 +838,7 @@ def check_manual_run_security(run_id: str, db: DbSession):
     run = db.get(SimulationRun, run_id)
     if run is None:
         raise HTTPException(status_code=404, detail="Simulation run not found.")
-    if run.status != "completed" or run.execution_mode not in {"manual", "local_target"}:
+    if run.status != "completed" or run.execution_mode not in {"manual", "local_target", "external_target"}:
         raise HTTPException(status_code=409, detail="Only a completed manual or local-target simulation can be checked.")
     try:
         transcript = json.loads(run.transcript_json)
