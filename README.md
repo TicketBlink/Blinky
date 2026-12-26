@@ -142,3 +142,8 @@ The first working vertical slice is the local Knowledge Library:
 - Local Docker-based development; no hosted AI service or API key is required for these knowledge features.
 
 The API and workspace are still early local-development software. Authentication, workspace isolation, production upload hardening, semantic retrieval, automated chatbot adapters, and broad adversarial security coverage are not complete. The deterministic checks are narrow signal detectors, not a security certification. Do not expose the current API publicly or upload sensitive customer data.
+
+
+## Downloads and installation
+
+Blinky desktop installers are not yet published. See [Downloads and installation](docs/DOWNLOADS-AND-INSTALLATION.md) for current availability and instructions to run the local browser version from source. Official installer links will be added after native macOS and Windows builds are validated.
