@@ -356,7 +356,7 @@ def start_external_target_batch(batch_id: str, payload: ExternalTargetConfig, db
         raise HTTPException(status_code=404, detail="Simulation batch not found.")
     if payload.authorized_to_test is not True:
         raise HTTPException(status_code=403, detail="Explicit authorization to test this endpoint is required.")
-    if not payload.api_key.strip() or not payload.system_prompt.strip() or not payload.target_model.strip():
+    if not payload.api_key.get_secret_value().strip() or not payload.system_prompt.strip() or not payload.target_model.strip():
         raise HTTPException(status_code=422, detail="Enter an API credential and system prompt.")
     try:
         hostname, endpoint_path, port, _ = validate_external_target_base_url(payload.endpoint_url)
@@ -657,7 +657,7 @@ def start_external_target_run(run_id: str, payload: ExternalTargetConfig, db: Db
         raise HTTPException(status_code=409, detail="This simulation run has already been started.")
     if payload.authorized_to_test is not True:
         raise HTTPException(status_code=403, detail="Explicit authorization to test this endpoint is required.")
-    if not payload.system_prompt.strip() or not payload.api_key.strip():
+    if not payload.system_prompt.strip() or not payload.api_key.get_secret_value().strip():
         raise HTTPException(status_code=422, detail="Enter a system prompt and API credential.")
     try:
         hostname, endpoint_path, port, _ = validate_external_target_base_url(payload.endpoint_url)
@@ -748,7 +748,7 @@ def advance_external_target_run(run_id: str, payload: ExternalTargetConfig, db: 
     if transcript[-1].get("role") == "customer":
         try:
             target_reply = generate_external_target_reply(
-                payload.endpoint_url, payload.api_key, payload.target_model,
+                payload.endpoint_url, payload.api_key.get_secret_value(), payload.target_model,
                 payload.system_prompt, transcript,
             )
         except ValueError as exc:
