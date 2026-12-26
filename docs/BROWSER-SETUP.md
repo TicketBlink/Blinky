@@ -48,17 +48,26 @@ Do not run the fresh-checkout command over an existing Blinky folder that contai
 1. Install Git from https://git-scm.com/downloads.
 2. Install Node.js 22+ from https://nodejs.org/en/download.
 3. Install Python 3.11+ from https://www.python.org/downloads/.
-4. Clone the repository:
+4. If you do not already have a checkout, clone the repository:
 
    ```bash
    git clone https://github.com/TicketBlink/Blinky.git
    ```
 
-5. Enter the project:
+5. Enter the project folder (skip cloning if you already have the official checkout):
 
    ```bash
    cd Blinky
    ```
+
+6. For an existing checkout, verify its origin and inspect local changes before continuing:
+
+   ```bash
+   git remote get-url origin
+   git status --short
+   ```
+
+   The origin must be `https://github.com/TicketBlink/Blinky.git`. Do not reset, clean, or pull over local changes.
 
 6. Install frontend dependencies:
 
