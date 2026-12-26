@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { chmodSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 
@@ -10,7 +10,17 @@ const uploadsDir = path.join(dataDir, "uploads");
 const databasePath = path.join(dataDir, "blinky-browser.sqlite").replaceAll("\\", "/");
 const databaseUrl = `sqlite:///${databasePath}`;
 
-mkdirSync(uploadsDir, { recursive: true });
+// Browser mode can contain private knowledge documents and conversation data.
+// Restrict newly created files and tighten existing local-data directories on POSIX.
+if (process.platform !== "win32") {
+  process.umask(0o077);
+}
+mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+mkdirSync(uploadsDir, { recursive: true, mode: 0o700 });
+if (process.platform !== "win32") {
+  chmodSync(dataDir, 0o700);
+  chmodSync(uploadsDir, 0o700);
+}
 
 const pythonCandidates = process.platform === "win32"
   ? [{ command: "py", prefix: ["-3"] }, { command: "python", prefix: [] }]
@@ -57,6 +67,16 @@ if (migration.error || migration.status !== 0) {
     "node scripts/run-python.mjs -m pip install -e \"apps/api[dev]\"",
   );
   process.exit(migration.status ?? 1);
+}
+
+// Apply restrictive permissions to an existing database as well as a newly created one.
+if (process.platform !== "win32") {
+  try {
+    chmodSync(databasePath, 0o600);
+  } catch (error) {
+    console.error("Could not secure the local SQLite database file permissions.");
+    process.exit(1);
+  }
 }
 
 const children = [];
