@@ -129,7 +129,7 @@ export default function SettingsPage() {
 
   return <main className="knowledge-page">
     <div className="knowledge-breadcrumb"><a href="/">Workspace</a><span>/</span>Settings</div>
-    <div className="knowledge-heading"><div><div className="eyebrow">LOCAL MODEL CONFIGURATION</div><h1>Settings</h1><p>Connect Blinky to an AI runtime running on infrastructure you control.</p><a href="/models">Open model management →</a></div><button className="upload-button" type="button" disabled={busy} onClick={() => void refresh()}>{busy ? "Checking…" : "Refresh runtime"}</button></div>
+    <div className="knowledge-heading"><div><div className="eyebrow">LOCAL MODEL CONFIGURATION</div><h1>Settings</h1><p>Connect Blinky to an AI runtime running on infrastructure you control.</p><a href="/models">Ollama model downloads →</a></div><button className="upload-button" type="button" disabled={busy} onClick={() => void refresh()}>{busy ? "Checking…" : "Refresh runtime"}</button></div>
     {error && <div className="message error" role="alert">{error}</div>}
     <section className="quality-panel">
       <div className="quality-heading"><div><h2>Data backup</h2><p>Export your local database, knowledge documents, scenarios, transcripts, and evaluation reports to a ZIP file.</p></div></div>
