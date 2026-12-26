@@ -34,7 +34,7 @@ export default function SettingsPage() {
   const [restoreBusy, setRestoreBusy] = useState(false);
   const [restoreNotice, setRestoreNotice] = useState("");
 
-  async function refresh() {
+  async function refresh(useCurrentSelection = false) {
     setBusy(true); setError("");
     try {
       const [profileResponse, diagnosticsResponse] = await Promise.all([
@@ -43,8 +43,8 @@ export default function SettingsPage() {
       ]);
       if (!profileResponse.ok || !diagnosticsResponse.ok) throw new Error("Could not load local AI settings. Make sure the latest database migrations are applied.");
       const profile = await profileResponse.json() as ModelProfile;
-      const selectedProvider = profile.provider ?? "ollama";
-      const selectedBaseUrl = profile.openai_compatible_base_url ?? "http://localhost:1234/v1";
+      const selectedProvider = useCurrentSelection ? provider : (profile.provider ?? "ollama");
+      const selectedBaseUrl = useCurrentSelection ? compatibleBaseUrl : (profile.openai_compatible_base_url ?? "http://localhost:1234/v1");
       const modelsResponse = await apiFetch("/api/v1/local-ai/models?provider=" + selectedProvider + (selectedProvider === "openai_compatible" ? "&base_url=" + encodeURIComponent(selectedBaseUrl) : ""), { cache: "no-store" });
       if (!modelsResponse.ok) throw new Error("Could not discover models from the selected local runtime.");
       const models = await modelsResponse.json() as RuntimeResult;
@@ -147,7 +147,7 @@ export default function SettingsPage() {
           <option value="openai_compatible">OpenAI-compatible local server (LM Studio, Jan, llama.cpp)</option>
         </select></label>
         {provider === "openai_compatible" && <label>Local server address<input type="url" value={compatibleBaseUrl} maxLength={500} placeholder="http://localhost:1234/v1" onChange={event => setCompatibleBaseUrl(event.target.value)} /></label>}
-        <button className="upload-button" type="button" disabled={busy || (provider === "openai_compatible" && !compatibleBaseUrl.trim())} onClick={() => void refresh()}>Discover installed models</button>
+        <button className="upload-button" type="button" disabled={busy || (provider === "openai_compatible" && !compatibleBaseUrl.trim())} onClick={() => void refresh(true)}>Discover installed models</button>
       </div>
       {provider === "openai_compatible" && <p className="knowledge-footnote">Common defaults: LM Studio http://localhost:1234/v1 · Jan http://localhost:1337/v1 · llama.cpp http://localhost:8080/v1. Start the server in its application and enable its local API server first. Blinky only connects to loopback addresses; remote URLs are rejected. API keys are not required or stored.</p>}
       {provider === "ollama" && <div className="scenario-expected"><b>Configured address:</b> http://localhost:11434</div>}
