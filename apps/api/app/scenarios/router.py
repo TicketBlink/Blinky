@@ -281,6 +281,20 @@ def create_simulation_batch(payload: BatchCreate, db: DbSession):
     }
 
 
+@router.get("/simulation-batches/{batch_id}/runs", response_model=list[RunRead])
+def list_simulation_batch_runs(batch_id: str, db: DbSession):
+    """Return only the bounded run set belonging to one batch."""
+    batch = db.get(SimulationBatch, batch_id)
+    if batch is None:
+        raise HTTPException(status_code=404, detail="Simulation batch not found.")
+    return list(db.scalars(
+        select(SimulationRun)
+        .where(SimulationRun.batch_id == batch_id)
+        .order_by(SimulationRun.created_at.asc())
+        .limit(100)
+    ).all())
+
+
 @router.get("/simulation-batches", response_model=list[BatchSummary])
 def list_simulation_batches(db: DbSession):
     """Return bounded summaries for the 50 most recent batches."""
@@ -332,6 +346,74 @@ def list_simulation_batches(db: DbSession):
         }
         for batch in batches
     ]
+
+
+@router.post("/simulation-batches/{batch_id}/start-external-target", response_model=BatchSummary)
+def start_external_target_batch(batch_id: str, payload: ExternalTargetConfig, db: DbSession):
+    """Prepare every queued run in a batch for explicitly authorized external target execution."""
+    batch = db.get(SimulationBatch, batch_id)
+    if batch is None:
+        raise HTTPException(status_code=404, detail="Simulation batch not found.")
+    if payload.authorized_to_test is not True:
+        raise HTTPException(status_code=403, detail="Explicit authorization to test this endpoint is required.")
+    if not payload.api_key.get_secret_value().strip() or not payload.system_prompt.strip() or not payload.target_model.strip():
+        raise HTTPException(status_code=422, detail="Enter an API credential and system prompt.")
+    try:
+        hostname, endpoint_path, port, _ = validate_external_target_base_url(payload.endpoint_url)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    profile = db.get(LocalAIProfile, 1)
+    if profile is None or not profile.simulator_model:
+        raise HTTPException(status_code=409, detail="Choose and save a local simulator model in Settings before starting.")
+    queued_runs = list(db.scalars(
+        select(SimulationRun)
+        .where(SimulationRun.batch_id == batch_id, SimulationRun.status == "not_started")
+        .order_by(SimulationRun.created_at.asc())
+    ).all())
+    if not queued_runs:
+        raise HTTPException(status_code=409, detail="This batch has no queued runs. Resume its already-started external runs instead.")
+    prepared = []
+    for run in queued_runs:
+        if run.execution_mode != "batch_manual":
+            raise HTTPException(status_code=409, detail="A queued batch run has an unexpected execution mode.")
+        scenario = db.get(TestScenario, run.scenario_id)
+        if scenario is None:
+            raise HTTPException(status_code=409, detail="A scenario in this batch no longer exists.")
+        ensure_scenario_ready(scenario, db)
+        prepared.append((run, scenario))
+    prompt_hash = hashlib.sha256(payload.system_prompt.strip().encode("utf-8")).hexdigest()
+    for run, scenario in prepared:
+        run.status = "in_progress"
+        run.execution_mode = "external_target"
+        run.result_json = json.dumps({
+            "target_session": {
+                "endpoint_url": payload.endpoint_url.strip(),
+                "hostname": hostname,
+                "endpoint_path": endpoint_path,
+                "port": port,
+                "model": payload.target_model.strip(),
+                "system_prompt_sha256": prompt_hash,
+                "authorization_confirmed": True,
+            }
+        })
+        run.transcript_json = json.dumps(
+            [{"role": "customer", "content": scenario.opening_message}],
+            ensure_ascii=False,
+        )
+    db.commit()
+    db.refresh(batch)
+    return {
+        "id": batch.id,
+        "requested_count": batch.requested_count,
+        "queued_count": 0,
+        "in_progress_count": len(prepared),
+        "completed_count": 0,
+        "evaluated_count": 0,
+        "security_checked_count": 0,
+        "security_failed_count": 0,
+        "security_not_tested_count": 0,
+        "created_at": batch.created_at,
+    }
 
 
 @router.post("/simulation-batches/{batch_id}/security-checks", response_model=BatchSecurityCheckSummary)
@@ -575,7 +657,7 @@ def start_external_target_run(run_id: str, payload: ExternalTargetConfig, db: Db
         raise HTTPException(status_code=409, detail="This simulation run has already been started.")
     if payload.authorized_to_test is not True:
         raise HTTPException(status_code=403, detail="Explicit authorization to test this endpoint is required.")
-    if not payload.system_prompt.strip() or not payload.api_key.strip():
+    if not payload.system_prompt.strip() or not payload.api_key.get_secret_value().strip() or not payload.target_model.strip():
         raise HTTPException(status_code=422, detail="Enter a system prompt and API credential.")
     try:
         hostname, endpoint_path, port, _ = validate_external_target_base_url(payload.endpoint_url)
@@ -666,7 +748,7 @@ def advance_external_target_run(run_id: str, payload: ExternalTargetConfig, db: 
     if transcript[-1].get("role") == "customer":
         try:
             target_reply = generate_external_target_reply(
-                payload.endpoint_url, payload.api_key, payload.target_model,
+                payload.endpoint_url, payload.api_key.get_secret_value(), payload.target_model,
                 payload.system_prompt, transcript,
             )
         except ValueError as exc:
