@@ -44,7 +44,7 @@ def validate_file_content(path: Path, extension: str) -> None:
             raise HTTPException(status_code=415, detail="File content is not a valid DOCX document.") from None
         return
 
-    if b"\x00" in header:
+    if b"\\x00" in header:
         raise HTTPException(status_code=415, detail="Text files must not contain binary data.")
     try:
         path.read_text(encoding="utf-8")
@@ -53,30 +53,39 @@ def validate_file_content(path: Path, extension: str) -> None:
 
 
 async def store_upload(upload: UploadFile, destination: Path, max_bytes: int) -> tuple[str, int, str]:
-    original_name = safe_original_filename(upload.filename)
-    extension = Path(original_name).suffix.lower()
-    if extension not in ALLOWED_EXTENSIONS:
-        raise HTTPException(status_code=415, detail=f"Unsupported file type. Allowed types: {', '.join(sorted(ALLOWED_EXTENSIONS))}.")
-
-    destination.mkdir(parents=True, exist_ok=True)
-    storage_name = f"{uuid4().hex}{extension}"
-    target = destination / storage_name
-    total = 0
-
     try:
-        with target.open("xb") as output:
-            while chunk := await upload.read(CHUNK_SIZE):
-                total += len(chunk)
-                if total > max_bytes:
-                    raise HTTPException(status_code=413, detail="File exceeds the upload size limit.")
-                output.write(chunk)
+        original_name = safe_original_filename(upload.filename)
+        extension = Path(original_name).suffix.lower()
+        if extension not in ALLOWED_EXTENSIONS:
+            raise HTTPException(status_code=415, detail=f"Unsupported file type. Allowed types: {', '.join(sorted(ALLOWED_EXTENSIONS))}.")
 
-        if total == 0:
-            raise HTTPException(status_code=400, detail="Empty files cannot be uploaded.")
-        validate_file_content(target, extension)
-        return storage_name, total, extension
-    except Exception:
-        target.unlink(missing_ok=True)
-        raise
+        destination = destination.expanduser()
+        if destination.is_symlink():
+            raise HTTPException(status_code=409, detail="The knowledge storage directory must not be a symbolic link.")
+        destination.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if destination.is_symlink() or not destination.is_dir():
+            raise HTTPException(status_code=409, detail="The knowledge storage directory is unsafe.")
+        # Resolve only after rejecting a symlink at the configured storage root.
+        destination = destination.resolve(strict=True)
+
+        storage_name = f"{uuid4().hex}{extension}"
+        target = destination / storage_name
+        total = 0
+
+        try:
+            with target.open("xb") as output:
+                while chunk := await upload.read(CHUNK_SIZE):
+                    total += len(chunk)
+                    if total > max_bytes:
+                        raise HTTPException(status_code=413, detail="File exceeds the upload size limit.")
+                    output.write(chunk)
+
+            if total == 0:
+                raise HTTPException(status_code=400, detail="Empty files cannot be uploaded.")
+            validate_file_content(target, extension)
+            return storage_name, total, extension
+        except Exception:
+            target.unlink(missing_ok=True)
+            raise
     finally:
         await upload.close()

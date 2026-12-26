@@ -20,7 +20,7 @@ DbSession = Annotated[Session, Depends(get_db)]
 
 
 def get_upload_directory() -> Path:
-    return Path(get_settings().uploads_directory).resolve()
+    return Path(get_settings().uploads_directory).expanduser()
 
 
 @router.get("", response_model=list[KnowledgeDocumentRead])

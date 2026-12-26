@@ -230,3 +230,21 @@ def test_csv_extraction_stops_when_text_limit_is_exceeded(tmp_path: Path) -> Non
 
     with pytest.raises(extraction.ExtractionError, match="1,000,000 character limit"):
         extraction.extract_text(csv_path, ".csv")
+
+
+
+def test_upload_rejects_symlink_storage_directory(client: TestClient, tmp_path: Path) -> None:
+    real_directory = tmp_path / "real-uploads"
+    real_directory.mkdir()
+    symlink_directory = tmp_path / "uploads-link"
+    symlink_directory.symlink_to(real_directory, target_is_directory=True)
+    app.dependency_overrides[get_upload_directory] = lambda: symlink_directory
+
+    response = client.post(
+        "/api/v1/knowledge/documents",
+        files={"file": ("safe.txt", b"private knowledge", "text/plain")},
+    )
+
+    assert response.status_code == 409
+    assert "symbolic link" in response.json()["detail"]
+    assert list(real_directory.iterdir()) == []
