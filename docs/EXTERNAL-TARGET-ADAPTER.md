@@ -13,6 +13,18 @@ Blinky supports an optional external target adapter for OpenAI-compatible chat-c
 
 The endpoint must expose an OpenAI-compatible `POST` chat-completions interface. The API credential is entered again if the page is refreshed.
 
+## Run a batch
+
+1. Select up to 100 reviewed, ready scenarios and queue them as a batch.
+2. Enter the endpoint, model, credential and system prompt in the External HTTPS chatbot section.
+3. Confirm that you are authorized to test the endpoint.
+4. Select **Run external HTTPS batch** on the batch row.
+5. Blinky prepares the queued runs atomically, then processes them sequentially. The local simulator generates customer follow-ups; each external target exchange is a separate HTTPS request.
+6. You can pause after the current request and resume later. Completed conversations remain saved. If you close or refresh the page, re-enter the endpoint, model, API credential and system prompt, then confirm authorization again before resuming.
+7. When the batch finishes, run the local batch evaluator and deterministic security checks.
+
+The batch is not an unattended background job. Keep the Scenarios page open while it runs. The provider may charge for each target request. A run is capped at 12 customer turns; the UI processes no more than one batch conversation at a time.
+
 ## Network protections
 
 - HTTPS only, port 443 only; the URL must include an explicit endpoint path.
