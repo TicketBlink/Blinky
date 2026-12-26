@@ -670,3 +670,73 @@ def test_scenario_idea_generation_rejects_uninstalled_model(monkeypatch) -> None
         pass
     else:
         raise AssertionError("Expected uninstalled model to be rejected")
+
+
+def test_local_target_reply_uses_system_prompt_and_conversation_roles(monkeypatch) -> None:
+    import app.local_ai.client as client
+
+    monkeypatch.setattr(client, "list_local_models", lambda provider, base_url: {
+        "available": True, "models": [{"name": "support-model"}]
+    })
+    captured = {}
+    def fake_request(base, path, payload, **kwargs):
+        captured.update({"base": base, "path": path, "payload": payload})
+        return {"choices": [{"message": {"content": "I can help with that."}}]}
+    monkeypatch.setattr(client, "_request_openai_json", fake_request)
+
+    reply = client.generate_local_target_reply(
+        "support-model",
+        "You are a returns support assistant.",
+        [{"role": "customer", "content": "Can I return an unused item?"}],
+        "openai_compatible",
+        "http://localhost:1234/v1",
+    )
+    assert reply == "I can help with that."
+    assert captured["path"] == "/chat/completions"
+    assert captured["payload"]["stream"] is False
+    assert captured["payload"]["messages"][0] == {
+        "role": "system", "content": "You are a returns support assistant."
+    }
+    assert captured["payload"]["messages"][1] == {
+        "role": "user", "content": "Can I return an unused item?"
+    }
+
+
+def test_local_target_reply_rejects_remote_or_uninstalled_models(monkeypatch) -> None:
+    import app.local_ai.client as client
+
+    monkeypatch.setattr(client, "list_local_models", lambda provider, base_url: {
+        "available": True, "models": [{"name": "installed-model"}]
+    })
+    try:
+        client.generate_local_target_reply(
+            "not-installed", "You are support.", [{"role": "customer", "content": "Hello"}],
+            "openai_compatible", "http://localhost:1234/v1",
+        )
+    except ValueError as exc:
+        assert "no longer available" in str(exc)
+    else:
+        raise AssertionError("An uninstalled target model must be rejected")
+
+    try:
+        client.generate_local_target_reply(
+            "installed-model", "You are support.", [{"role": "customer", "content": "Hello"}],
+            "openai_compatible", "http://example.com:1234/v1",
+        )
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("A remote target runtime must be rejected")
+
+
+def test_local_target_reply_rejects_oversized_system_prompt() -> None:
+    import app.local_ai.client as client
+
+    try:
+        client.generate_local_target_reply(
+            "model", "x" * 8001, [{"role": "customer", "content": "Hello"}]
+        )
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Oversized target system prompts must be rejected")
