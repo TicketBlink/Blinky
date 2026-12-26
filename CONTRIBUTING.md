@@ -22,6 +22,10 @@ Please keep these principles in mind:
 5. **Security by design:** validate inputs, enforce access boundaries, protect secrets, and treat uploaded content and model output as untrusted.
 6. **Testable changes:** add or update automated tests for behavior you change.
 
+## Local verification
+
+Before opening a pull request, run `npm run check:local` when the required local dependencies are installed. It checks the API test suite, SQLite migrations, frontend TypeScript and production build, and desktop frontend CSP. See [Local Verification](docs/LOCAL-VERIFICATION.md) for prerequisites and limitations.
+
 ## Pull requests
 
 - Use a clear, descriptive title.
