@@ -20,7 +20,7 @@ REQUIREMENTS
 - Python 3.11+
 - Git
 - macOS, Windows 10/11 x64, or Linux
-- Ollama is optional and only needed for local AI simulation/evaluation. Do not install Ollama or download model weights without asking me first.
+- A local AI runtime is optional and only needed for local AI simulation/evaluation. Blinky supports Ollama and OpenAI-compatible local servers such as LM Studio, Jan, and llama.cpp. Do not install a runtime or download model weights if I already have one; ask me before installing anything.
 
 SETUP
 1. Check that Node.js, npm, Python 3.11+, and Git are installed. Explain any missing prerequisite and link only to official download sites.
@@ -38,7 +38,7 @@ SECURITY AND COST RULES
 - Do not create cloud resources, paid accounts, API keys, GitHub Actions, CI workflows, or deploy anything.
 - Do not send project files, prompts, knowledge documents, or data to third-party services.
 - Do not delete, reset, overwrite, or migrate existing user data without explicit permission.
-- Do not install Ollama, models, packages outside the listed project dependencies, or system tools without explaining what is needed and getting approval.
+- Do not install Ollama, LM Studio, Jan, llama.cpp, models, packages outside the listed project dependencies, or system tools without explaining what is needed and getting approval. If I already have a compatible local runtime, use it from Blinky Settings and discover its existing model IDs.
 - Never put secrets in source files or terminal output.
 
 WHAT TO REPORT
@@ -93,8 +93,8 @@ export default function GetStartedPage() {
     </section>
     <section className="quality-panel">
       <div className="quality-heading"><div><h2>Use an AI model you already have</h2><p>No need to download the same model again.</p></div></div>
-      <p>If you already use Ollama and have models installed, start Ollama before opening Blinky. Blinky checks the local Ollama server and lists models it can already see. Go to <a href="/settings">Settings → Local AI</a>, refresh the model list, test a model, and select it for the simulator and evaluator.</p>
-      <p>Model files are not copied into Blinky; Blinky uses the existing local runtime. It will only download a model if you explicitly choose a download action. Other local runtimes such as LM Studio or Jan are not yet supported by this connection.</p>
+      <p>If you already use Ollama, LM Studio, Jan, llama.cpp, or another OpenAI-compatible local server, start its local API server before opening Blinky. Go to <a href="/settings">Settings → Local AI runtime</a>, choose the matching provider, discover existing model IDs, test a model, and select it for the simulator and evaluator.</p>
+      <p>Model files are not copied into Blinky; Blinky uses the existing local runtime. Compatible local server URLs must use localhost or a loopback IP and the standard OpenAI-compatible /v1/models and /v1/chat/completions endpoints. Built-in model download management is currently Ollama-only.</p>
     </section>
     <p><a href={repository} target="_blank" rel="noreferrer">View the official Blinky repository</a> · <a href="/onboarding">Local AI onboarding</a> · <a href="/settings">Settings</a></p>
   </main>;
