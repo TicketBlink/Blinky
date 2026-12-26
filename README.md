@@ -151,4 +151,4 @@ Blinky desktop installers are not yet published. See [Downloads and installation
 
 ## Run Blinky locally
 
-Use the in-app [Get started guide](/get-started) or read [Browser setup](docs/BROWSER-SETUP.md) for a copyable AI-coding-assistant prompt, one-command setup, step-by-step instructions, and guidance for reusing existing local Ollama models.
+Read [Browser setup](docs/BROWSER-SETUP.md) for a copyable AI-coding-assistant prompt, macOS/Linux and Windows setup commands, step-by-step instructions, and guidance for reusing existing local Ollama models. The same guide is available inside the app at `/get-started`.
