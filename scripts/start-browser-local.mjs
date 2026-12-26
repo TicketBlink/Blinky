@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:net";
-import { chmodSync, lstatSync, mkdirSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 
@@ -72,25 +72,59 @@ try {
   process.exit(1);
 }
 
-const pythonCandidates = process.platform === "win32"
-  ? [{ command: "py", prefix: ["-3"] }, { command: "python", prefix: [] }]
-  : [{ command: "python3", prefix: [] }, { command: "python", prefix: [] }];
+const venvDirectory = path.join(root, ".venv");
+const venvPython = process.platform === "win32"
+  ? path.join(venvDirectory, "Scripts", "python.exe")
+  : path.join(venvDirectory, "bin", "python");
 
-let python = null;
-for (const candidate of pythonCandidates) {
-  const probe = spawnSync(candidate.command, [...candidate.prefix, "--version"], {
+function probePython(command, prefix = []) {
+  const probe = spawnSync(command, [...prefix, "--version"], {
     encoding: "utf8",
     timeout: 5000,
   });
   const match = `${probe.stdout ?? ""} ${probe.stderr ?? ""}`.match(/Python\s+(\d+)\.(\d+)/);
   if (!probe.error && probe.status === 0 && match &&
       (Number(match[1]) > 3 || (Number(match[1]) === 3 && Number(match[2]) >= 11))) {
-    python = candidate;
-    break;
+    return true;
+  }
+  return false;
+}
+
+let venvStat = null;
+try {
+  venvStat = lstatSync(venvDirectory);
+} catch (error) {
+  if (error?.code !== "ENOENT") throw error;
+}
+
+let python = null;
+if (venvStat) {
+  if (venvStat.isSymbolicLink() || !venvStat.isDirectory()) {
+    console.error("Refusing to use .venv because it is not a real directory.");
+    process.exit(1);
+  }
+  if (!existsSync(venvPython) || !probePython(venvPython)) {
+    console.error("The project .venv is incomplete or does not contain Python 3.11+. Run npm run setup:browser or inspect the environment.");
+    process.exit(1);
+  }
+  python = { command: venvPython, prefix: [] };
+}
+
+if (!python) {
+  const pythonCandidates = process.platform === "win32"
+    ? [{ command: "py", prefix: ["-3"] }, { command: "python", prefix: [] }]
+    : [{ command: "python3", prefix: [] }, { command: "python", prefix: [] }];
+
+  for (const candidate of pythonCandidates) {
+    if (probePython(candidate.command, candidate.prefix)) {
+      python = candidate;
+      break;
+    }
   }
 }
+
 if (!python) {
-  console.error("Python 3.11+ is required. Install Python, then run: npm run start:browser");
+  console.error("Python 3.11+ is required. Install Python, run npm run setup:browser, then start Blinky again.");
   process.exit(1);
 }
 
@@ -114,7 +148,7 @@ const migration = spawnSync(
 if (migration.error || migration.status !== 0) {
   console.error(
     "Database setup failed. Install API dependencies with: " +
-    "node scripts/run-python.mjs -m pip install -e \"apps/api[dev]\"",
+    "npm run setup:browser",
   );
   process.exit(migration.status ?? 1);
 }

@@ -69,12 +69,12 @@ Once the official repository root is confirmed and the user has approved the lis
 
 ```bash
 npm install
-node scripts/run-python.mjs -m pip install -e "apps/api[dev]"
+npm run setup:browser
 ```
 
 On Windows PowerShell, run the same commands one at a time and check `$LASTEXITCODE` after each command. Stop if a command fails; inspect the actual error before deciding on a fix.
 
-These commands install the dependencies declared by the Blinky repository. Do not install unrelated global packages or tools.
+The setup command creates an isolated `.venv` folder inside the repository and installs the API dependencies there. It does not install Python packages globally. Do not install unrelated global packages or tools.
 
 Do not invent a package lockfile or modify dependency versions as part of setup.
 

@@ -27,7 +27,7 @@ Independent checks continue after failures so one run provides a useful diagnost
 - Python 3.11 or newer.
 - Repository dependencies already installed:
   - Run `npm install` from the repository root.
-  - Install API development dependencies with `node scripts/run-python.mjs -m pip install -e "apps/api[dev]"`.
+  - Create the project-local Python environment and install API development dependencies with `npm run setup:browser`.
 
 The verification command itself does not install or update dependencies.
 

@@ -15,7 +15,7 @@ npm install
 if ($LASTEXITCODE -ne 0) { throw "npm install failed." }
 
 Write-Host "Installing the Python desktop sidecar builder..."
-node scripts/run-python.mjs -m pip install -e "apps/api[desktop]"
+npm run setup:desktop
 if ($LASTEXITCODE -ne 0) { throw "Python desktop dependency installation failed." }
 
 Write-Host "Checking native build prerequisites..."

@@ -29,7 +29,7 @@ Install these first if missing:
 On macOS/Linux, open Terminal and run this command on a fresh checkout:
 
 ```bash
-git clone https://github.com/TicketBlink/Blinky.git && cd Blinky && npm install && node scripts/run-python.mjs -m pip install -e "apps/api[dev]" && npm run start:browser
+git clone https://github.com/TicketBlink/Blinky.git && cd Blinky && npm install && npm run setup:browser && npm run start:browser
 ```
 
 On Windows, open PowerShell and run:
@@ -40,7 +40,7 @@ if ($LASTEXITCODE -ne 0) { throw "Git clone failed" }
 Set-Location Blinky
 npm install
 if ($LASTEXITCODE -ne 0) { throw "npm install failed" }
-node scripts/run-python.mjs -m pip install -e "apps/api[dev]"
+npm run setup:browser
 if ($LASTEXITCODE -ne 0) { throw "API dependency installation failed" }
 npm run start:browser
 ```
@@ -81,10 +81,10 @@ Do not run the fresh-checkout command over an existing Blinky folder that contai
    npm install
    ```
 
-8. Install API dependencies:
+8. Create a project-local Python environment and install API dependencies:
 
    ```bash
-   node scripts/run-python.mjs -m pip install -e "apps/api[dev]"
+   npm run setup:browser
    ```
 
 9. Start both services:

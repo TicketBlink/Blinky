@@ -66,7 +66,7 @@ The API includes a native entry point at `apps/api/desktop_entry.py` and a PyIns
 Build the API sidecar separately on each target operating system from the repository root:
 
 ```bash
-node scripts/run-python.mjs -m pip install -e "apps/api[desktop]"
+npm run setup:desktop
 npm run desktop:sidecar
 ```
 

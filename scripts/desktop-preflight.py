@@ -94,7 +94,7 @@ def main() -> int:
     failures += not show(
         "PyInstaller",
         pyinstaller,
-        "Installed" if pyinstaller else 'Run: python -m pip install -e "apps/api[desktop]"',
+        "Installed" if pyinstaller else 'Run: npm run setup:desktop',
     )
 
     cli_path = ROOT / "node_modules" / "@tauri-apps" / "cli"
