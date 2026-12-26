@@ -627,8 +627,8 @@ def advance_external_target_run(run_id: str, payload: ExternalTargetConfig, db: 
     except (TypeError, json.JSONDecodeError):
         raise HTTPException(status_code=500, detail="The stored external-target configuration is invalid.") from None
     target_session = saved_result.get("target_session") if isinstance(saved_result, dict) else None
-    if not isinstance(target_session, dict):
-        raise HTTPException(status_code=409, detail="This external-target run has no valid saved configuration.")
+    if not isinstance(target_session, dict) or target_session.get("authorization_confirmed") is not True:
+        raise HTTPException(status_code=409, detail="This external-target run has no valid saved authorization configuration.")
     prompt_hash = hashlib.sha256(payload.system_prompt.strip().encode("utf-8")).hexdigest()
     if (
         target_session.get("endpoint_url") != payload.endpoint_url.strip()
