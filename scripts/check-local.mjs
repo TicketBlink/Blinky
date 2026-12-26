@@ -111,16 +111,22 @@ try {
   record("Frontend production static build", buildPassed);
 
   if (buildPassed) {
-    record("Desktop frontend CSP preparation", run(
+    const cspPreparationPassed = run(
       "Desktop frontend CSP preparation", process.execPath,
       ["scripts/prepare-desktop-frontend.mjs"],
-    ));
-    const cspPassed = run(
-      "Desktop frontend CSP verification",
-      process.execPath,
-      ["scripts/run-python.mjs", "scripts/verify_desktop_frontend.py"],
     );
-    record("Desktop frontend CSP verification", cspPassed);
+    record("Desktop frontend CSP preparation", cspPreparationPassed);
+    if (cspPreparationPassed) {
+      const cspPassed = run(
+        "Desktop frontend CSP verification",
+        process.execPath,
+        ["scripts/run-python.mjs", "scripts/verify_desktop_frontend.py"],
+      );
+      record("Desktop frontend CSP verification", cspPassed);
+    } else {
+      console.log("SKIP: CSP verification (CSP preparation failed).");
+      record("Desktop frontend CSP verification", false);
+    }
   } else {
     console.log("SKIP: CSP preparation and verification (frontend build failed).");
     record("Desktop frontend CSP preparation", false);
